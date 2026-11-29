@@ -16,7 +16,7 @@ public class AnalysisTextTests
         Assert.Contains("--- Banking details ---\r\nBeneficiary Name: ACME", t);
         Assert.Contains("account: 123", t);
         Assert.Contains("- Check against the document before approving", t);
-        Assert.Contains("--- What V16 did ---\r\n- swift ABCDCNBJ from extra OCR\r\n- check swift: ok", t);
+        Assert.Contains("--- What the engine did ---\r\n- swift ABCDCNBJ from extra OCR\r\n- check swift: ok", t);
         Assert.Contains("Time: 3.2s\r\n", t);
         Assert.Contains("--- Engine output (as returned) ---", t);
         Assert.Contains("\"company_address\": \"Yiwu\"", t);
