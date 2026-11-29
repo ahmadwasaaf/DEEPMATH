@@ -36,16 +36,41 @@ public static class AnalysisRunner
             bases.Add(root);
             if (Path.GetDirectoryName(root) is { } up) bases.Add(up);
         }
+        // several engine folders (V17, V18, V19...): the highest version the engine itself declares, then the folder's number
+        var found = new List<(string Dir, double Version, double FolderNo)>();
         foreach (var b in bases.Where(Directory.Exists))
         {
             try
             {
                 foreach (var d in Directory.EnumerateDirectories(b))
-                    if (HasScript(d) && PythonFor(d) != null) return d;
+                    if (HasScript(d) && PythonFor(d) != null) found.Add((d, DeclaredVersion(d), FolderNumber(d)));
             }
             catch { }
         }
-        return null;
+        return found.OrderByDescending(f => f.Version).ThenByDescending(f => f.FolderNo).Select(f => f.Dir).FirstOrDefault();
+    }
+
+    /// <summary>The version the engine declares in its script ("... engine V19 ..."), 0 when none.</summary>
+    public static double DeclaredVersion(string folder)
+    {
+        try
+        {
+            using var reader = new StreamReader(Path.Combine(folder, Script));
+            for (int i = 0; i < 4000 && reader.ReadLine() is { } line; i++)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(line, @"^VERSION\s*=.*?\bengine\s+V(\d+(?:\.\d+)?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (m.Success) return double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+        catch { }
+        return 0;
+    }
+
+    /// <summary>"Ai SMART_EXTRACT_ENGINE V19" -> 19 (0 when the name has no version).</summary>
+    public static double FolderNumber(string folder)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(folder.TrimEnd('\\', '/')), @"V(\d+(?:\.\d+)?)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
     }
 
     private static ProcessStartInfo Start(string folder, string python, IEnumerable<string> args)

@@ -175,6 +175,16 @@ public class AnalysisTests
         Assert.Equal(AnalysisStatus.Attention, m.Status);
     }
 
+    [Fact]
+    public void Partly_read_is_not_nothing_read()
+    {
+        // a SWIFT / currency were read but no supplier name: "partly read", not "nothing could be read"
+        var r = new AnalysisResult { FileName = "x.pdf", Ok = false, Bank = "SWIFT CODE: ZZZYHKHH\nCurrency: USD" };
+        var m = AnalysisMatcher.Match([r], Known)[0];
+        Assert.Equal(AnalysisStatus.Attention, m.Status);
+        Assert.Equal("Analysis.NotePartial", m.Note);
+    }
+
     [Theory]
     [InlineData("5000.pdf", 5000)]
     [InlineData("70,000.jpeg", 70000)]

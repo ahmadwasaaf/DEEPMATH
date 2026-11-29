@@ -24,8 +24,12 @@ public static class AnalysisText
         ["multiple_accounts"] = "Several accounts: check which one",
         ["future_account"] = "A future-dated account is kept as a further account (use it from its date)",
         ["swift_glyph_checked"] = "SWIFT look-alike characters (O / 0, S / 5) decided from the image",
-        ["v16_extra_ocr"] = "V16 read a field with its extra OCR",
-        ["v16_filled"] = "V16 filled a field V15 left empty or corrected one",
+        ["v16_extra_ocr"] = "The engine read a field with its extra OCR",
+        ["v16_filled"] = "The engine filled an empty field or corrected one: compare it with the document",
+        ["account_unusual"] = "Account number in an unusual format: kept as written, check it against the document",
+        ["ocr_cleaned"] = "Text read next to a stamp / signature was cleaned: compare it with the document (the original is in the remarks)",
+        ["category_from_products"] = "Category taken from the products in the document",
+        ["no_name"] = "The supplier's name was not found (a sentence is never taken as a name)",
         ["iban_check_failed"] = "IBAN check digits are wrong",
         ["ifsc_check_failed"] = "IFSC format is wrong",
         ["cnaps_check_failed"] = "CNAPS is not 12 digits",
@@ -94,7 +98,7 @@ public static class AnalysisText
             l.Add(""); l.Add("--- Remarks ---");
             foreach (var x in r.Notes) l.Add("- " + (Notes.TryGetValue(x, out var t) ? t : x));
         }
-        // what V16 changed and the result of its checks (only in the engine's own line)
+        // what the engine changed and the result of its checks (only in the engine's own line)
         if (r.RawJson.Length > 0)
             try
             {
@@ -107,7 +111,7 @@ public static class AnalysisText
                     if (v16.TryGetProperty("checks", out var ck) && ck.ValueKind == JsonValueKind.Object)
                         foreach (var p in ck.EnumerateObject())
                             lines.Add($"- check {p.Name}: {(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString())}");
-                    if (lines.Count > 0) { l.Add(""); l.Add("--- What V16 did ---"); l.AddRange(lines); }
+                    if (lines.Count > 0) { l.Add(""); l.Add("--- What the engine did ---"); l.AddRange(lines); }
                 }
             }
             catch (JsonException) { }

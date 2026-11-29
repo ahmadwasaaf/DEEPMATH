@@ -63,6 +63,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         "swift_corrected", "swift_check", "multiple_accounts", "account_differs", "iban_check_failed", "ifsc_check_failed",
         "cnaps_check_failed", "swift_iban_country_differs", "currency_differs", "account_misread", "intermediary_swift_known", "amount_from_name_text", "account_other_bank",
         "v16_filled",   // a field the engine filled or corrected: unticked until checked (no longer via swift_check)
+        "account_unusual", "ocr_cleaned",   // never ticked alone - not even for a known supplier with the same SWIFT
     ];
 
     /// <summary>More than one supplier fits: the user picks the right one in the review.</summary>
@@ -159,9 +160,13 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     {
         get
         {
-            var acc = Result.AccountIds.FirstOrDefault() ?? "";
+            // the account as the document writes it (TEST-ACCT-00481), the compact id only for matching
+            var m = System.Text.RegularExpressions.Regex.Match(Result.Bank ?? "",
+                @"(?im)^(?:Account Number|Account No\.?|IBAN)(?:\s*\([^)\n]{0,20}\))?:[ \t]*(\S.*?)\s*$");
+            var acc = m.Success ? m.Groups[1].Value : Result.AccountIds.FirstOrDefault() ?? "";
             var swift = Result.Ids.TryGetValue("swift", out var s) ? s.FirstOrDefault() ?? "" : "";
-            return acc.Length > 0 && swift.Length > 0 ? $"{acc} · {swift}" : acc + swift;
+            if (acc.Length == 0) return swift.Length > 0 ? "SWIFT: " + swift : "";   // no account: never shown as if it were one
+            return swift.Length > 0 ? $"{acc} · {swift}" : acc;
         }
     }
 
@@ -586,6 +591,7 @@ public sealed partial class MassInvoiceViewModel
     {
         if (IsBusy || IsAnalysing || !IsSuppliers) return;
         Status = Summary = "";
+        _engineVersion = null;                       // the engine may have been updated / renamed: read its version again
         var engine = Main.Settings.AnalysisEngineFolder;
         if (string.IsNullOrWhiteSpace(engine) || !AnalysisRunner.HasScript(engine))
         {

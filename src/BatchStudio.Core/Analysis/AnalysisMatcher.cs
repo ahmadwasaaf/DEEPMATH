@@ -230,10 +230,17 @@ public static partial class AnalysisMatcher
         {
             var m = new AnalysisMatch { Result = r };
             list.Add(m);
-            if (!r.Ok || (r.CompanyName.Length == 0 && r.Bank.Length == 0))
+            if (r.CompanyName.Length == 0 && r.Bank.Length == 0)
             {
                 m.Status = AnalysisStatus.Attention;
                 m.Note = "Analysis.NoteNothingRead";
+                continue;
+            }
+            if (!r.Ok || r.CompanyName.Length == 0)
+            {
+                // something was read (SWIFT, currency, codes...) but not the supplier / its account
+                m.Status = AnalysisStatus.Attention;
+                m.Note = "Analysis.NotePartial";
                 continue;
             }
 

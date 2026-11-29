@@ -777,7 +777,12 @@
     <sys:String x:Key="Analysis.Engine.ifsc_check_failed">كود IFSC مش بالشكل الصحيح - قارنه بالمستند</sys:String>
     <sys:String x:Key="Analysis.Engine.cnaps_check_failed">كود CNAPS مش 12 رقم - قارنه بالمستند</sys:String>
     <sys:String x:Key="Analysis.Engine.swift_iban_country_differs">دولة الـ SWIFT مش هي دولة الـ IBAN - راجع البنك</sys:String>
-    <sys:String x:Key="Analysis.Engine.v16_filled">المحرك (V16) كمّل أو صحّح حقل - قارنه بالمستند</sys:String>
+    <sys:String x:Key="Analysis.Engine.v16_filled">المحرك كمّل أو صحّح حقل - قارنه بالمستند</sys:String>
+    <sys:String x:Key="Analysis.Engine.account_unusual">رقم الحساب بشكل غير معتاد - اتساب زي ما هو مكتوب، راجعه مع المستند قبل الاعتماد</sys:String>
+    <sys:String x:Key="Analysis.Engine.ocr_cleaned">كلام جنب ختم أو إمضا في الصورة اتنضّف - قارنه بالمستند (النص الأصلي في ملف التصدير)</sys:String>
+    <sys:String x:Key="Analysis.Engine.category_from_products">التصنيف اتاخد من المنتجات اللي في المستند</sys:String>
+    <sys:String x:Key="Analysis.Engine.no_name">اسم المورد ما اتلقاش (الجملة عمرها ما بتتاخد كاسم)</sys:String>
+    <sys:String x:Key="Analysis.NotePartial">اتقرى جزئياً - اسم المورد أو الحساب ناقص. راجع المستند.</sys:String>
 
     <!-- Suppliers / Clients › full check -->
     <sys:String x:Key="Health.Tip">فحص القايمة كلها: حساب على شركتين، نفس الحساب مرتين، بيانات بنك من غير رقم حساب أو SWIFT، أسماء مكررة أو متقاربة، بيانات ناقصة</sys:String>

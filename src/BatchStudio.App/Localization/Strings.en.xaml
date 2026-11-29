@@ -777,7 +777,12 @@
     <sys:String x:Key="Analysis.Engine.ifsc_check_failed">The IFSC code is not in the right format - compare it with the document</sys:String>
     <sys:String x:Key="Analysis.Engine.cnaps_check_failed">The CNAPS code is not 12 digits - compare it with the document</sys:String>
     <sys:String x:Key="Analysis.Engine.swift_iban_country_differs">The SWIFT's country is not the IBAN's country - check the bank</sys:String>
-    <sys:String x:Key="Analysis.Engine.v16_filled">The engine (V16) completed or corrected a field - compare it with the document</sys:String>
+    <sys:String x:Key="Analysis.Engine.v16_filled">The engine completed or corrected a field - compare it with the document</sys:String>
+    <sys:String x:Key="Analysis.Engine.account_unusual">Account number in an unusual format - kept as written, check it against the document before approving</sys:String>
+    <sys:String x:Key="Analysis.Engine.ocr_cleaned">Text next to a stamp / signature in the photo was cleaned - compare it with the document (the original is in the export)</sys:String>
+    <sys:String x:Key="Analysis.Engine.category_from_products">Category taken from the products in the document</sys:String>
+    <sys:String x:Key="Analysis.Engine.no_name">The supplier's name was not found (a sentence is never taken as a name)</sys:String>
+    <sys:String x:Key="Analysis.NotePartial">Partly read - the supplier's name or account is missing. Check the document.</sys:String>
 
     <!-- Suppliers / Clients › full check -->
     <sys:String x:Key="Health.Tip">Check the whole list: an account on two companies, the same account twice, paragraphs without account no. or SWIFT, repeated / close names, missing data</sys:String>
