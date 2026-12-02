@@ -50,8 +50,19 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// The SWIFT was corrected from what the document shows, or an image leaves O / 0 open in its location / branch part:
     /// financial data is never guessed - not ticked until a person checked it against the document.
     /// </summary>
-    public bool SwiftNeedsCheck => Result.Notes.Any(n => NeedsCheckNotes.Contains(n)
-                                                     && !(Match.SwiftConfirmed && n is "swift_check" or "swift_corrected" or "v16_filled"));
+    public bool SwiftNeedsCheck => HoldingNotes.Any();
+
+    /// <summary>The engine's remarks that keep this row unticked (what is exempt for a known account with the same SWIFT left out).</summary>
+    public IEnumerable<string> HoldingNotes => Result.Notes.Where(n => NeedsCheckNotes.Contains(n)
+                                                     && !(Match.SwiftConfirmed && n is "swift_check" or "swift_corrected" or "v16_filled")
+                                                     && !(n == "ocr_cleaned" && OcrCleanSafe));
+
+    /// <summary>
+    /// 0.33.0 smart protection: a photo cleaned only where the payment is not routed (branch / bank code, bank address,
+    /// country) with no digit lost, for a known account whose saved SWIFT is the one read: ticked, the remark stays.
+    /// </summary>
+    public bool OcrCleanSafe => Result.Notes.Contains("ocr_clean_safe") && Match.SwiftConfirmed
+                                && Match.Status == AnalysisStatus.Matched && !HasConflict;
 
     /// <summary>
     /// Remarks that keep a row unticked until a person compared it with the document: a SWIFT / IBAN / IFSC / CNAPS
@@ -63,7 +74,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         "swift_corrected", "swift_check", "multiple_accounts", "account_differs", "iban_check_failed", "ifsc_check_failed",
         "cnaps_check_failed", "swift_iban_country_differs", "currency_differs", "account_misread", "intermediary_swift_known", "amount_from_name_text", "account_other_bank",
         "v16_filled",   // a field the engine filled or corrected: unticked until checked (no longer via swift_check)
-        "account_unusual", "ocr_cleaned",   // never ticked alone - not even for a known supplier with the same SWIFT
+        "account_unusual", "ocr_cleaned",   // never ticked alone - ocr_cleaned only when OcrCleanSafe (0.33.0)
+        "account_personal",                 // 0.33.0: a personal / individual account for a company's payment
     ];
 
     /// <summary>More than one supplier fits: the user picks the right one in the review.</summary>
@@ -226,6 +238,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         }
         if (Match.Note.Length > 0 && !(Match.Note == "Analysis.NoteNoAmount" && Amount != null)) list.Add(Loc.T(Match.Note));
         if (Match.SwiftConfirmed && Result.Notes.Any(n => n is "swift_check" or "swift_corrected")) list.Add(Loc.T("Analysis.SwiftConfirmed"));
+        if (OcrCleanSafe && Result.Notes.Contains("ocr_cleaned")) list.Add(Loc.T("Analysis.OcrSafeTicked"));
         // a blocked document: what it names, not verified (copied by the user once confirmed with the supplier)
         foreach (var c in Result.Candidates) list.Add(Loc.F("Analysis.Candidate", c.ToString()));
         // this payment only (a reference to quote ...): never saved with the supplier
@@ -264,7 +277,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             "Supplier: " + SupplierName + (Match.Supplier is { Id.Length: > 0 } s ? $" ({s.Id})" : Draft != null ? " (new - checked in the form)" : ""),
             "Account: " + (AccountText.Length > 0 ? AccountText : "-"),
             "Amount: " + (AmountText.Length > 0 ? AmountText : "-"),
-            "Ticked: " + (Include ? "yes" : "no"),
+            "Ticked: " + (Include ? "yes" : "no - " + UntickReason),
         };
         var remarks = RemarkList();
         if (remarks.Count > 0)
@@ -290,12 +303,46 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
 
     partial void OnAmountTextChanged(string value) => Changed();
     partial void OnSupplierNameChanged(string value) => Changed();
-    partial void OnIncludeChanged(bool value) => _owner.RecountReview();
+    partial void OnIncludeChanged(bool value)
+    {
+        if (!_autoSet) _byHand = true;
+        OnPropertyChanged(nameof(UntickReason));
+        OnPropertyChanged(nameof(HasUntickReason));
+        _owner.RecountReview();
+    }
+
+    private bool _autoSet, _byHand;
+
+    /// <summary>Include set by the program (not by a click): the untick reason stays the program's own.</summary>
+    internal void SetInclude(bool value)
+    {
+        _autoSet = true;
+        try { Include = value; } finally { _autoSet = false; }
+    }
+
+    public bool HasUntickReason => !Include;
+
+    /// <summary>Why this row is not ticked (the export and the box's tooltip): the program's reason, or a click.</summary>
+    public string UntickReason
+    {
+        get
+        {
+            if (Include) return "";
+            if (HasConflict) return Loc.T("Analysis.WhyConflict");
+            if (IsTestDocument) return Loc.T("Analysis.WhyTest");
+            if (Match.Status == AnalysisStatus.Attention) return Loc.T("Analysis.WhyAttention");
+            if (Amount == null) return Loc.T("Analysis.WhyNoAmount");
+            if (SupplierName.Trim().Length == 0) return Loc.T("Analysis.WhyNoName");
+            var hold = HoldingNotes.ToList();
+            if (hold.Count > 0) return Loc.F("Analysis.WhyNotes", string.Join(", ", hold));
+            return _byHand ? Loc.T("Analysis.WhyByHand") : Loc.T("Analysis.WhyUnknown");
+        }
+    }
 
     private void Changed()
     {
-        if (IsReady && !Include && !IsTestDocument && !SwiftNeedsCheck) Include = true;
-        if (!IsReady && Include) Include = false;
+        if (IsReady && !Include && !IsTestDocument && !SwiftNeedsCheck && !_byHand) SetInclude(true);
+        if (!IsReady && Include) SetInclude(false);
         OnPropertyChanged(nameof(IsReady));
         OnPropertyChanged(nameof(Remarks));
         OnPropertyChanged(nameof(ShortRemarks));
@@ -506,7 +553,7 @@ public sealed partial class MassInvoiceViewModel
         var result = item.Result.Verified(item.FilePath, name, banks);
         var match = AnalysisMatcher.Match([result], _parties)[0];
         var fresh = new AnalysisItemViewModel(this, match, item.No) { MovedTo = item.MovedTo };
-        fresh.Include = fresh.IsReady;
+        fresh.SetInclude(fresh.IsReady);
         ReviewItems[index] = fresh;
         RecountReview();
         return fresh;

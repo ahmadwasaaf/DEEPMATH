@@ -378,6 +378,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding Include, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsReady}"
+                                                  ToolTip="{Binding UntickReason}" ToolTipService.ShowOnDisabled="True" ToolTipService.IsEnabled="{Binding HasUntickReason}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="0" Margin="6,0,0,0" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>

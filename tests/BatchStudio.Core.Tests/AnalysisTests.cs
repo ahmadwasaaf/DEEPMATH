@@ -231,4 +231,31 @@ public class AnalysisTests
         List<CategoryInfo> cats = [new("C1", "Electronics | إلكترونيات", true), new("C7", "General Trading - Import & Export | تجارة عامة", true)];
         Assert.Equal("General Trading - Import & Export | تجارة عامة", AnalysisRecords.CategoryText(cats));
     }
+
+    [Fact]
+    public void A_new_supplier_with_no_remark_is_ready_to_tick()
+    {
+        // 20000.docx (2 Dec 2026): no remark, yet the row came unticked - the matcher side must make it ready
+        var r = AnalysisResult.Parse("{\"file\": \"C:\\\\Users\\\\u\\\\cv\\\\20000.docx\", \"name\": \"20000.docx\", \"amount\": 20000.0, \"ok\": true, \"company_name\": \"SAINIS INTERNATIONAL TRADING CO.,LTD\", \"company_name_local\": \"\", \"company_address\": \"UNIT 2508A 25/F BANK OF AMERICA TOWER 12 HARCOURT RD CENTRAL CHINA\", \"bank_details\": \"Beneficiary Name: SAINIS INTERNATIONAL TRADING CO.,LTD\\nAccount Number: NRA33080020201000022866\\nBeneficiary Bank: BANK NAME:ZHEJIANG TAILONG COMMERCIAL BANK CO.,LTD\\nBeneficiary Bank Address: NO.1401 CHOUZHOU NORTH ROAD ,YIWU CITY ,ZHEJIANG, CHINA\\nBeneficiary Bank SWIFT/BIC: ZJTLCNBH\\nIntermediary Bank: INTERMEDIARY BANK:CITIBANK N.A.,NEW YORK\\nIntermediary Bank SWIFT/BIC: CITIUS33\", \"identifiers\": {\"account\": [\"NRA33080020201000022866\"], \"swift\": [\"ZJTLCNBH\"], \"intermediary_swift\": [\"CITIUS33\"]}, \"source\": \"engine+reader\", \"notes\": [], \"v16\": {\"changes\": [\"company_address_label\"], \"checks\": {\"swift\": \"ok\"}}, \"bank_details_alt\": [], \"activity\": \"\", \"business_category\": \"\", \"contact\": \"\", \"converted\": false, \"seconds\": 6.1}")!;
+        Assert.False(r.HasConflict);
+        Assert.Equal((decimal?)20000m, r.Amount);
+        Assert.Empty(r.Notes);
+        var m = AnalysisMatcher.Match([r], Known)[0];
+        Assert.Equal(AnalysisStatus.NewSupplier, m.Status);
+        Assert.Null(m.Owner);
+        Assert.Equal("", m.Note);
+    }
+
+    [Fact]
+    public void A_known_account_with_its_saved_swift_is_confirmed_for_a_safe_photo_cleaning()
+    {
+        // 60000.PNG: the chat time read after "Branch Code: 863" was removed; account and SWIFT are the saved ones
+        var saved = Supplier("SUP-002", "CHANCE IMPORT AND EXPORT CO., LIMITED",
+            "Beneficiary Name: CHANCE IMPORT and EXPORT CO., LIMITED\nBeneficiary Bank: JPMorgan Chase Bank N.A., Hong Kong Branch\nSWIFT Code: CHASHKHH\nAccount Number: 63003643548");
+        var r = AnalysisResult.Parse("{\"file\": \"C:\\\\Users\\\\u\\\\60000.PNG\", \"name\": \"60000.PNG\", \"amount\": 60000.0, \"ok\": true, \"company_name\": \"CHANCE IMPORT and EXPORT CO., LIMITED\", \"bank_details\": \"Beneficiary Name: CHANCE IMPORT and EXPORT CO., LIMITED\\nAccount Number: 63003643548\\nBeneficiary Bank: JPMorgan Chase Bank N.A., Hong Kong Branch\\nBeneficiary Bank SWIFT/BIC: CHASHKHH\\nBranch Code: 863\\nBank Code / Clearing No.: 007\", \"identifiers\": {\"account\": [\"63003643548\"], \"swift\": [\"CHASHKHH\"]}, \"notes\": [\"ocr_cleaned\", \"ocr_clean_safe\"], \"ocr_raw\": {\"Branch Code\": \"863 aapw\"}}")!;
+        var m = AnalysisMatcher.Match([r], [saved])[0];
+        Assert.Equal(AnalysisStatus.Matched, m.Status);
+        Assert.True(m.SwiftConfirmed);
+        Assert.Contains("ocr_clean_safe", r.Notes);
+    }
 }
