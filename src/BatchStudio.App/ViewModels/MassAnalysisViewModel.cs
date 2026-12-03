@@ -55,7 +55,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>The engine's remarks that keep this row unticked (what is exempt for a known account with the same SWIFT left out).</summary>
     public IEnumerable<string> HoldingNotes => Result.Notes.Where(n => NeedsCheckNotes.Contains(n)
                                                      && !(Match.SwiftConfirmed && n is "swift_check" or "swift_corrected" or "v16_filled")
-                                                     && !(n == "ocr_cleaned" && OcrCleanSafe));
+                                                     && !(n == "ocr_cleaned" && OcrCleanSafe))
+                                     .Concat(Result.Notes.Where(n => n == "bank_name_from_saved" && Match.Status != AnalysisStatus.Matched)); // 0.34.0: a new supplier / account whose bank name is not in the document
 
     /// <summary>
     /// 0.33.0 smart protection: a photo cleaned only where the payment is not routed (branch / bank code, bank address,

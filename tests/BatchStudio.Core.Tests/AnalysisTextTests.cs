@@ -100,4 +100,13 @@ public class CandidateTests
         Assert.Contains("--- This payment only (not saved with the supplier) ---\r\n- Mandatory payment reference: PO-1", t);
         Assert.DoesNotContain("PO-1", r.Bank);
     }
+
+    [Fact]
+    public void The_safe_cleaning_marker_is_not_a_remark()
+    {
+        var line = """{"file":"x\\60000.PNG","name":"60000.PNG","ok":true,"amount":60000,"company_name":"ACME","bank_details":"Branch Code: 863","notes":["ocr_cleaned","ocr_clean_safe"]}""";
+        var t = AnalysisText.TextOf(AnalysisResult.Parse(line)!, "v", DateTime.Now);
+        Assert.Contains("- Extra characters read from the photo were removed", t);
+        Assert.DoesNotContain("- ocr_clean_safe", t);
+    }
 }

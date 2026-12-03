@@ -95,10 +95,11 @@ public static class AnalysisText
             l.Add(""); l.Add("--- This payment only (not saved with the supplier) ---");
             l.AddRange(r.TransactionNotes.Select(t => "- " + t));
         }
-        if (r.Notes.Count > 0)
+        if (r.Notes.Any(n => n != "ocr_clean_safe"))
         {
             l.Add(""); l.Add("--- Remarks ---");
-            foreach (var x in r.Notes) l.Add("- " + (Notes.TryGetValue(x, out var t) ? t : x));
+            foreach (var x in r.Notes.Where(n => n != "ocr_clean_safe"))   // a marker for the tick, not a remark
+                l.Add("- " + (Notes.TryGetValue(x, out var t) ? t : x));
         }
         // what the engine changed and the result of its checks (only in the engine's own line)
         if (r.RawJson.Length > 0)
