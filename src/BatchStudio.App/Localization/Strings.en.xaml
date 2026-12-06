@@ -692,6 +692,9 @@
     <sys:String x:Key="Analysis.NoteNothingRead">Nothing could be read from this document.</sys:String>
     <sys:String x:Key="Analysis.NoteTwoSuppliers">More than one supplier has this account / name.</sys:String>
     <sys:String x:Key="Analysis.NoteAccountMisread">The account read is part of one of the supplier's saved accounts (same SWIFT): most likely misread. The saved account is used; check it against the document.</sys:String>
+    <sys:String x:Key="Analysis.NoteSavedTypo">Known supplier: this account is one digit apart from a saved account at the same bank - one of the two is a typo. Check the document and confirm with the supplier; nothing is replaced automatically.</sys:String>
+    <sys:String x:Key="Analysis.Engine.account_near_saved">The account is one digit apart from a saved account of the supplier (same bank) - a typo in one of them</sys:String>
+    <sys:String x:Key="Analysis.SavedTypoInForm">The document's account {0} is one digit apart from saved Banking Details {1}. If the document is right: delete Banking Details {1} (bin icon) and Save. To keep both: just Save. Cancel adds nothing. The new account is Banking Details {2}.</sys:String>
     <sys:String x:Key="Analysis.NewAccountInForm">The document's new account is added below as Banking Details {0} and selected. Check it against the document, then Save (Cancel adds nothing).</sys:String>
     <sys:String x:Key="Analysis.MisreadInForm">The document reads the account as {0}; it is part of saved account {1} (same SWIFT), so account {1} is used and nothing new is added.</sys:String>
     <sys:String x:Key="Analysis.NoteNoBank">No bank details in the document: the supplier's default account is used.</sys:String>

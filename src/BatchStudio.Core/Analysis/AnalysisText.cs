@@ -28,6 +28,7 @@ public static class AnalysisText
         ["v16_filled"] = "The engine filled an empty field or corrected one: compare it with the document",
         ["account_unusual"] = "Account number in an unusual format: kept as written, check it against the document",
         ["ocr_cleaned"] = "Extra characters read from the photo were removed: compare with the document (the text as read is in the remarks)",
+        ["account_near_saved"] = "The account is one digit apart from a saved account of the supplier (same bank): a typo in one of them - nothing replaced",
         ["account_personal"] = "A personal / individual account for a company's payment: confirm it with the supplier",
         ["name_cut"] = "The name may be cut where its line ends: compare it with the document",
         ["category_from_products"] = "Category taken from the products in the document",

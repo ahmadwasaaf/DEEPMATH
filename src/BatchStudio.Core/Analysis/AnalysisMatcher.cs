@@ -306,6 +306,14 @@ public static partial class AnalysisMatcher
                             m.Note = "Analysis.NoteAccountMisread";
                             if (!r.Notes.Contains("account_misread")) r.Notes.Add("account_misread");
                         }
+                        // 0.35.0: one digit apart from a saved account at the same bank - one of the two is a typo (often the saved
+                        // one); never replaced automatically: the document's account is shown next to it and the row is held
+                        else if (NearDuplicateSaved(m.Supplier, r) is (int typoBank, _))
+                        {
+                            m.BankNumber = typoBank;
+                            m.Note = "Analysis.NoteSavedTypo";
+                            if (!r.Notes.Contains("account_near_saved")) r.Notes.Add("account_near_saved");
+                        }
                         // a known name with an account at a bank it never used (another SWIFT bank code): the classic impostor
                         // pattern - always checked with the supplier before approving
                         else if (OtherBank(m.Supplier, r))
@@ -470,6 +478,24 @@ public static partial class AnalysisMatcher
                     if (a == k || Math.Min(a.Length, k.Length) < 6) continue;
                     if (k.Contains(a, StringComparison.Ordinal) || a.Contains(k, StringComparison.Ordinal)) return b.Number;
                 }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A saved account of the supplier (same SWIFT, or no SWIFT on either side) one character away from the account read:
+    /// one digit missing, extra or different (NRA1562142010500008312 / NRA15652142010500008312). Null otherwise.
+    /// </summary>
+    public static (int Bank, string Saved)? NearDuplicateSaved(Party supplier, AnalysisResult r)
+    {
+        var readSwift = SwiftIn(r.Bank);
+        foreach (var b in supplier.Banks.Where(b => b.Text.Trim().Length > 0))
+        {
+            var savedSwift = SwiftIn(b.Text);
+            if (readSwift.Length > 0 && savedSwift.Length > 0 && !SameSwift(readSwift, savedSwift)) continue;
+            foreach (var k in AccountIdsIn(b.Text).Select(Clean))
+                foreach (var a in r.AccountIds.Select(Clean))
+                    if (a != k && Math.Min(a.Length, k.Length) >= 8 && Levenshtein(a, k) == 1) return (b.Number, k);
         }
         return null;
     }

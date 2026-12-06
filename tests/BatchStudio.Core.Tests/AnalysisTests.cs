@@ -258,4 +258,18 @@ public class AnalysisTests
         Assert.True(m.SwiftConfirmed);
         Assert.Contains("ocr_clean_safe", r.Notes);
     }
+
+    [Fact]
+    public void An_account_one_digit_from_a_saved_one_is_held_as_a_possible_typo()
+    {
+        // NEW STARS (6 Dec 2026): the saved account lacks a 5; the document is right - nothing replaced, the row waits for the user
+        var saved = Supplier("SUP-063", "NEW STARS TRADING CO., LIMITED",
+            "Beneficiary Name: NEW STARS TRADING CO., LIMITED\nAccount Number: NRA1562142010500008312\nSWIFT/BIC: CZCBCN2X");
+        var r = AnalysisResult.Parse("""{"file":"x\\15000.jpeg","name":"15000.jpeg","ok":true,"amount":15000,"company_name":"NEW STARS TRADING CO., LIMITED","bank_details":"Beneficiary Name: NEW STARS TRADING CO., LIMITED\nAccount Number: NRA15652142010500008312\nBeneficiary Bank SWIFT/BIC: CZCBCN2X","identifiers":{"account":["NRA15652142010500008312"],"swift":["CZCBCN2X"]},"notes":[]}""")!;
+        var m = AnalysisMatcher.Match([r], [saved])[0];
+        Assert.Equal(AnalysisStatus.NewAccount, m.Status);
+        Assert.Equal("Analysis.NoteSavedTypo", m.Note);
+        Assert.Equal(1, m.BankNumber);
+        Assert.Contains("account_near_saved", r.Notes);
+    }
 }

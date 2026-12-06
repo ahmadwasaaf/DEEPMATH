@@ -77,6 +77,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         "v16_filled",   // a field the engine filled or corrected: unticked until checked (no longer via swift_check)
         "account_unusual", "ocr_cleaned",   // never ticked alone - ocr_cleaned only when OcrCleanSafe (0.33.0)
         "account_personal",                 // 0.33.0: a personal / individual account for a company's payment
+        "account_near_saved",               // 0.35.0: one digit apart from a saved account - which one is right is the user's call
     ];
 
     /// <summary>More than one supplier fits: the user picks the right one in the review.</summary>
@@ -103,6 +104,13 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
                    : Result.Amount is null or <= 0 ? "Analysis.NoteNoAmount" : "";
         if (Match.Note == "Analysis.NoteAccountMisread") { if (!Result.Notes.Contains("account_misread")) Result.Notes.Add("account_misread"); }
         else Result.Notes.Remove("account_misread");
+        Result.Notes.Remove("account_near_saved");
+        if (Match.Status == AnalysisStatus.NewAccount && AnalysisMatcher.NearDuplicateSaved(value, Result) is (int typo, _))
+        {
+            Match.BankNumber = typo;
+            Match.Note = "Analysis.NoteSavedTypo";
+            Result.Notes.Add("account_near_saved");
+        }
         SupplierName = value.Name;
         OnPropertyChanged(nameof(State));
         OnPropertyChanged(nameof(StatusText));
@@ -122,8 +130,9 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         Match.Status = AnalysisStatus.Matched;
         Match.BankNumber = bank;
         Match.MatchedBy = "review";
-        if (Match.Note == "Analysis.NoteAccountMisread") Match.Note = "";
+        if (Match.Note is "Analysis.NoteAccountMisread" or "Analysis.NoteSavedTypo") Match.Note = "";
         Result.Notes.Remove("account_misread");
+        Result.Notes.Remove("account_near_saved");          // decided in the form (replaced, kept both, or removed)
         Match.SwiftConfirmed = true;
         SupplierName = supplier.Name;
         OnPropertyChanged(nameof(State));
@@ -436,6 +445,8 @@ public sealed partial class MassInvoiceViewModel
                 form.SetReviewHeader(item.FileName, "", "", async () => await ExportTextAsync([item]) ?? "",
                     () => Loc.F("Analysis.Packaged", PackageFile(item)), Open, item.MovedTo != null);
                 if (_reviewAccount != null) form.Info = Loc.F("Analysis.NewAccountInForm", _reviewAccount.Value);
+                if (_reviewAccount != null && item.Match.Note == "Analysis.NoteSavedTypo" && item.Match.BankNumber is int typo)
+                    form.Info = Loc.F("Analysis.SavedTypoInForm", item.Result.AccountIds.FirstOrDefault() ?? "", typo, _reviewAccount.Value);
             }
             else if (item.Match.Note == "Analysis.NoteAccountMisread" && item.Match.BankNumber is int near)
             {
