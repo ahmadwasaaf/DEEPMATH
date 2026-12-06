@@ -440,7 +440,7 @@ public class WorkbookTests
 
                 var plan = InvoiceRepair.Extend(src.Lines, 55000m, 9, pool, vat, new Random(5));
                 Assert.True(plan.FinalCount >= 9, t.Name);
-                Assert.Equal(5500000, InvoiceRepair.Value(plan.Lines, vat));
+                Assert.Equal(5500000, InvoiceRepair.Value(plan.Lines, vat, 5500000));
                 for (int i = 0; i < 6; i++)
                 {
                     Assert.Equal(src.Lines[i].Code, plan.Lines[i].Code);

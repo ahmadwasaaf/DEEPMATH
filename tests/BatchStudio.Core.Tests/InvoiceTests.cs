@@ -48,12 +48,55 @@ public class InvoiceTests
     [InlineData(1000, 2)]
     [InlineData(575, 1)]
     [InlineData(333333.33, 20)]
-    public void Allocation_is_exact_with_line_vat(double target, int count)
+    public void Allocation_is_exact_with_vat(double target, int count)
     {
+        long gross = (long)Math.Round(target * 100);
         for (int seed = 0; seed < 25; seed++)
         {
             var lines = InvoiceAllocator.Allocate((decimal)target, count, Pool(), 0.15m, new Random(seed));
-            Assert.Equal((long)Math.Round(target * 100), InvoiceAllocator.GrossCents(lines, 0.15m));
+            Assert.Equal(count, lines.Count);
+            Assert.Equal(gross, InvoiceAllocator.GrossCents(lines, 0.15m, gross));
+        }
+    }
+
+    [Theory]
+    [InlineData(20000, 10)]
+    [InlineData(27000, 10)]
+    [InlineData(38000, 10)]
+    [InlineData(40000, 10)]
+    [InlineData(75000, 10)]
+    [InlineData(80000, 10)]
+    [InlineData(115000, 25)]
+    public void Vat_is_worked_out_once_on_the_items_total(double target, int count)
+    {
+        // the customer's check: items total + 15% of it = the invoice total (Autoworld 40,000 was 5,217.41 with VAT per line)
+        for (int seed = 0; seed < 10; seed++)
+        {
+            var d = new InvoiceDraft
+            {
+                TemplatePath = "", Map = new TemplateMap { VatRate = 0.15 }, Target = (decimal)target,
+                Lines = InvoiceAllocator.Allocate((decimal)target, count, Pool(), 0.15m, new Random(seed)),
+            };
+            Assert.Equal(Math.Round(d.Net * 0.15m, 2, MidpointRounding.AwayFromZero), d.Vat);
+            Assert.Equal((decimal)target, d.Total);
+        }
+        Assert.Equal(3478261, InvoiceAllocator.ExactNetCents(4000000, 0.15m));
+    }
+
+    [Fact]
+    public void A_total_no_subtotal_reaches_exactly_takes_one_halala_in_the_vat()
+    {
+        // 869.56 + 130.43 = 999.99 and 869.57 + 130.44 = 1,000.01: no subtotal gives 1,000.00
+        Assert.Null(InvoiceAllocator.ExactNetCents(100000, 0.15m));
+        for (int seed = 0; seed < 10; seed++)
+        {
+            var d = new InvoiceDraft
+            {
+                TemplatePath = "", Map = new TemplateMap { VatRate = 0.15 }, Target = 1000m,
+                Lines = InvoiceAllocator.Allocate(1000m, 3, Pool(), 0.15m, new Random(seed)),
+            };
+            Assert.Equal(1000m, d.Total);
+            Assert.Equal(0.01m, Math.Abs(d.Vat - Math.Round(d.Net * 0.15m, 2, MidpointRounding.AwayFromZero)));
         }
     }
 

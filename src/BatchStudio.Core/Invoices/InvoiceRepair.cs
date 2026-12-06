@@ -108,9 +108,9 @@ public static class InvoiceRepair
         };
     }
 
-    /// <summary>Value of lines in cents: net, or gross with VAT rounded per line.</summary>
-    public static long Value(IEnumerable<InvoiceLine> lines, decimal? vatRate) =>
-        vatRate is { } r && r > 0 ? lines.Sum(l => l.AmountCents + InvoiceAllocator.VatCents(l.AmountCents, r)) : lines.Sum(l => l.AmountCents);
+    /// <summary>Value of lines in cents: net, or net + VAT worked out once on the subtotal.</summary>
+    public static long Value(IEnumerable<InvoiceLine> lines, decimal? vatRate, long? grossCents = null) =>
+        vatRate is { } r && r > 0 ? InvoiceAllocator.GrossCents(lines, r, grossCents) : lines.Sum(l => l.AmountCents);
 
     /// <summary>
     /// Keeps the restored lines and adds new ones for <paramref name="newTarget"/>. When the requested count cannot
@@ -124,7 +124,10 @@ public static class InvoiceRepair
         if (decimal.Round(newTarget, 2) != newTarget || newTarget <= 0) throw new AllocationException("Amount must be positive with at most 2 decimals.");
         if (requestedCount < oldCount) throw new AllocationException($"The item count cannot be lower than the {oldCount} protected items.");
         if (requestedCount > InvoiceAllocator.MaxItems) throw new AllocationException($"Item count must be between 1 and {InvoiceAllocator.MaxItems}.");
-        long remaining = (long)(newTarget * 100m) - Value(existing, vatRate);
+        // VAT: the new items fill the subtotal that the new gross needs (VAT is worked out once on the whole subtotal)
+        long grossCents = (long)(newTarget * 100m);
+        long existingNet = existing.Sum(l => l.AmountCents);
+        long remaining = vatRate is { } vr && vr > 0 ? InvoiceAllocator.NetCentsFor(grossCents, vr) - existingNet : grossCents - existingNet;
         if (remaining == 0 && requestedCount == oldCount) return new RepairPlan(existing.Select(Copy).ToList(), oldCount, oldCount);
         if (remaining <= 0) throw new AllocationException("The new total must be higher than the protected items.");
         if (requestedCount == oldCount) throw new AllocationException("Increase the number of items to add the difference.");
@@ -139,10 +142,10 @@ public static class InvoiceRepair
         for (int addN = wanted; addN <= maxNew; addN++)
         {
             List<InvoiceLine> added;
-            try { added = InvoiceAllocator.Allocate(remaining / 100m, addN, pool, vatRate, rng); }
+            try { added = InvoiceAllocator.Allocate(remaining / 100m, addN, pool, null, rng); }
             catch (AllocationException) { continue; }
             if (added.Select(l => l.Code).Distinct(StringComparer.OrdinalIgnoreCase).Count() != added.Count) continue;   // unique products only
-            if (Value(added, vatRate) != remaining) continue;
+            if (added.Sum(l => l.AmountCents) != remaining) continue;
             for (int i = 0; i < added.Count; i++)
             {
                 var d = added[i].Description;

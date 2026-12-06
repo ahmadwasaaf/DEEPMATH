@@ -21,8 +21,9 @@ public sealed class AllocationException(string message) : Exception(message);
 /// <summary>
 /// Picks random items and distributes quantities / unit prices so the invoice total equals the target exactly.
 /// Non-VAT: port of InvoiceEngine.GenerateInvoice (prices 85-115% of reference, last line 70-130%).
-/// VAT: target is the gross amount; net = gross / (1 + rate) and VAT is rounded per line
-/// (ROUND(line*rate, 2)) as in MadarEngine, then the last two lines are tuned so the gross matches to the cent.
+/// VAT (0.36.0): the VAT is worked out once on the items total, ROUND(subtotal * rate, 2). The items add up exactly to the
+/// subtotal whose subtotal + VAT is the gross entered. For the few gross amounts no subtotal can reach exactly
+/// (1,000.00: 869.56 + 130.43 = 999.99, 869.57 + 130.44 = 1,000.01) the VAT is the gross minus the subtotal (one halala).
 /// </summary>
 public static class InvoiceAllocator
 {
@@ -40,20 +41,15 @@ public static class InvoiceAllocator
         if (usable.Count == 0) throw new AllocationException("The selected category has no active items with a price.");
 
         long grossCents = (long)(target * 100m);
-        long netCents = vatRate is { } r && r > 0 ? (long)Math.Round(grossCents / (1m + r), 0, MidpointRounding.AwayFromZero) : grossCents;
+        long netCents = vatRate is { } r && r > 0 ? NetCentsFor(grossCents, r) : grossCents;
         if (netCents < count) throw new AllocationException("Amount too small for the requested number of items.");
 
         for (int round = 0; round < 40; round++)
         {
             var picked = Pick(usable, count, rng);
             var lines = AllocateNet(netCents, picked, rng);
-            if (lines == null) continue;
-            if (vatRate is { } rate && rate > 0)
-            {
-                if (!FitVat(lines, grossCents, rate, rng)) continue;
-                if (GrossCents(lines, rate) != grossCents) continue;
-            }
-            else if (lines.Sum(l => l.AmountCents) != grossCents) continue;
+            if (lines == null && count == 1) lines = [SingleLine(picked[0], netCents)];
+            if (lines == null || lines.Sum(l => l.AmountCents) != netCents) continue;
             for (int i = 0; i < lines.Count; i++) lines[i].Description = $"{i + 1}- {lines[i].Description}";
             return lines;
         }
@@ -125,65 +121,64 @@ public static class InvoiceAllocator
         return null;
     }
 
-    /// <summary>VAT of one line in cents: ROUND(amount * rate, 2), half away from zero (Excel ROUND).</summary>
+    /// <summary>ROUND(amount * rate, 2) in cents, half away from zero (Excel ROUND).</summary>
     public static long VatCents(long amountCents, decimal rate) =>
         (long)Math.Round(amountCents * rate, 0, MidpointRounding.AwayFromZero);
 
     /// <summary>True when amount*rate lands exactly on half a cent (Excel's binary math could round it either way).</summary>
     private static bool IsMidpoint(long amountCents, decimal rate) => (amountCents * rate) % 1m == 0.5m;
 
-    public static long GrossCents(IEnumerable<InvoiceLine> lines, decimal rate) =>
-        lines.Sum(l => l.AmountCents + VatCents(l.AmountCents, rate));
-
-    /// <summary>Adjusts the last two lines so Σ(line + ROUND(line*rate)) equals the gross target.</summary>
-    private static bool FitVat(List<InvoiceLine> lines, long grossCents, decimal rate, Random rng)
+    /// <summary>The subtotal whose subtotal + ROUND(subtotal * rate) is exactly the gross, or null when none exists.</summary>
+    public static long? ExactNetCents(long grossCents, decimal rate)
     {
-        if (lines.Count == 1)
-            return FitLast(lines[0], grossCents, rate);
-        var pen = lines[^2];
-        var last = lines[^1];
-        long fixedGross = GrossCents(lines.Take(lines.Count - 2), rate);
-        long penPrice = pen.UnitCents;
-        for (int attempt = 0; attempt <= 4000; attempt++)
+        long approx = (long)Math.Round(grossCents / (1m + rate), 0, MidpointRounding.AwayFromZero);
+        long? midpoint = null;
+        for (long n = approx - 2; n <= approx + 2; n++)
         {
-            long delta = attempt == 0 ? 0 : (attempt % 2 == 1 ? (attempt + 1) / 2 : -(attempt / 2));
-            long p = penPrice + delta;
-            if (p < 1) continue;
-            pen.UnitCents = p;
-            long penAmount = pen.AmountCents;
-            if (IsMidpoint(penAmount, rate)) continue;
-            long required = grossCents - fixedGross - penAmount - VatCents(penAmount, rate);
-            if (required <= 0) continue;
-            if (FitLast(last, required, rate)) return true;
+            if (n <= 0 || n + VatCents(n, rate) != grossCents) continue;
+            if (!IsMidpoint(n, rate)) return n;
+            midpoint ??= n;
         }
-        pen.UnitCents = penPrice;
-        return false;
+        return midpoint;
     }
 
-    /// <summary>Finds qty × unit price for a line whose gross (amount + VAT) is exactly <paramref name="requiredGross"/>.</summary>
-    private static bool FitLast(InvoiceLine line, long requiredGross, decimal rate)
+    /// <summary>The items total for a gross amount: the exact subtotal, else the nearest one (VAT then takes the halala).</summary>
+    public static long NetCentsFor(long grossCents, decimal rate) =>
+        ExactNetCents(grossCents, rate) ?? (long)Math.Round(grossCents / (1m + rate), 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// The invoice VAT: ROUND(subtotal * rate, 2) on the whole subtotal. When <paramref name="grossCents"/> is a gross
+    /// no subtotal reaches exactly and the subtotal is the nearest one, the VAT is gross - subtotal (one halala off).
+    /// </summary>
+    public static long InvoiceVatCents(long netCents, decimal rate, long? grossCents = null)
     {
-        long approx = (long)Math.Round(requiredGross / (1m + rate), 0, MidpointRounding.AwayFromZero);
-        long refCents = Math.Max(1, (long)Math.Round(line.ReferencePrice * 100m, 0, MidpointRounding.AwayFromZero));
-        for (long amount = approx - 3; amount <= approx + 3; amount++)
+        long v = VatCents(netCents, rate);
+        if (grossCents is long g && g > 0 && netCents + v != g && ExactNetCents(g, rate) == null && netCents == NetCentsFor(g, rate))
+            return g - netCents;
+        return v;
+    }
+
+    /// <summary>Subtotal + invoice VAT of the lines.</summary>
+    public static long GrossCents(IEnumerable<InvoiceLine> lines, decimal rate, long? grossCents = null)
+    {
+        long net = lines.Sum(l => l.AmountCents);
+        return net + InvoiceVatCents(net, rate, grossCents);
+    }
+
+    /// <summary>One line for the whole amount: the quantity whose unit price is closest to the reference price.</summary>
+    private static InvoiceLine SingleLine(CatalogItem item, long amount)
+    {
+        long refCents = Math.Max(1, (long)Math.Round(item.ApproxPrice * 100m, 0, MidpointRounding.AwayFromZero));
+        long bestQ = 1;
+        double bestScore = double.MaxValue;
+        long maxQ = Math.Min(5000, amount);
+        for (long q = 1; q <= maxQ; q++)
         {
-            if (amount <= 0 || IsMidpoint(amount, rate)) continue;
-            if (amount + VatCents(amount, rate) != requiredGross) continue;
-            // choose the quantity whose unit price is closest to the reference price
-            long bestQ = 1;
-            double bestScore = double.MaxValue;
-            long maxQ = Math.Min(5000, amount);
-            for (long q = 1; q <= maxQ; q++)
-            {
-                if (amount % q != 0) continue;
-                double score = Math.Abs(Math.Log((double)(amount / q) / refCents));
-                if (q == 1) score += 0.15;
-                if (score < bestScore) { bestScore = score; bestQ = q; }
-            }
-            line.Quantity = bestQ;
-            line.UnitCents = amount / bestQ;
-            return true;
+            if (amount % q != 0) continue;
+            double score = Math.Abs(Math.Log((double)(amount / q) / refCents));
+            if (q == 1) score += 0.15;
+            if (score < bestScore) { bestScore = score; bestQ = q; }
         }
-        return false;
+        return new InvoiceLine { Code = item.Code, Description = item.Name, Quantity = bestQ, UnitCents = amount / bestQ, ReferencePrice = item.ApproxPrice };
     }
 }

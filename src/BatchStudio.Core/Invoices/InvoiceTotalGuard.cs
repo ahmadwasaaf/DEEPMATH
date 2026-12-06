@@ -25,7 +25,7 @@ public sealed class InvoiceTotalMismatchException(decimal entered, decimal items
 
 /// <summary>
 /// Safety: an invoice is written only when its items add up exactly to the amount the user entered.
-/// Non-VAT: the sum of the item amounts = TOTAL VALUE. VAT: sum of items = net, net + VAT (per line, as in the template) =
+/// Non-VAT: the sum of the item amounts = TOTAL VALUE. VAT: sum of items = net, net + VAT (once on the subtotal) =
 /// the total entered. Each item amount is quantity × unit price in whole cents.
 /// </summary>
 public static class InvoiceTotalGuard

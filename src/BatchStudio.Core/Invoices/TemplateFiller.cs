@@ -29,7 +29,8 @@ public sealed class InvoiceDraft
     public decimal? VatRate => Map.VatRate is > 0 ? (decimal)Map.VatRate.Value : null;
     public InvoiceCurrency Currency => Map.EffectiveCurrency == "SAR" ? InvoiceCurrency.SAR : InvoiceCurrency.USD;
     public long NetCents => Lines.Sum(l => l.AmountCents);
-    public long VatCents => VatRate is { } r ? Lines.Sum(l => InvoiceAllocator.VatCents(l.AmountCents, r)) : 0;
+    /// <summary>VAT once on the subtotal (0.36.0); a gross no subtotal reaches exactly takes the halala in the VAT.</summary>
+    public long VatCents => VatRate is { } r ? InvoiceAllocator.InvoiceVatCents(NetCents, r, (long)(Target * 100m)) : 0;
     public decimal Net => NetCents / 100m;
     public decimal Vat => VatCents / 100m;
     public decimal Total => (NetCents + VatCents) / 100m;
