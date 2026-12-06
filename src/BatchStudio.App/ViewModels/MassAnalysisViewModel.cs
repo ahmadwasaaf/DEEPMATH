@@ -56,7 +56,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     public IEnumerable<string> HoldingNotes => Result.Notes.Where(n => NeedsCheckNotes.Contains(n)
                                                      && !(Match.SwiftConfirmed && n is "swift_check" or "swift_corrected" or "v16_filled")
                                                      && !(n == "ocr_cleaned" && OcrCleanSafe))
-                                     .Concat(Result.Notes.Where(n => n == "bank_name_from_saved" && Match.Status != AnalysisStatus.Matched)); // 0.34.0: a new supplier / account whose bank name is not in the document
+                                     .Concat(Result.Notes.Where(n => n == "bank_name_from_saved" && Match.Status != AnalysisStatus.Matched)) // 0.34.0: a new supplier / account whose bank name is not in the document
+                                     .Concat(Review?.HoldsBank == true ? new[] { "claude_review" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
 
     /// <summary>
     /// 0.33.0 smart protection: a photo cleaned only where the payment is not routed (branch / bank code, bank address,
@@ -232,6 +233,36 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>A new supplier checked in the Review form (written by Approve all); null = what the engine read.</summary>
     public ReviewDraft? Draft { get; set; }
 
+    // ------------------------------------------------------------------ 0.37.0: Claude's review
+    /// <summary>Claude's review of the document (null: not reviewed).</summary>
+    [ObservableProperty] private ReviewResult? _review;
+    [ObservableProperty] private bool _reviewing;
+
+    /// <summary>Reviewed by Claude: a new supplier, a document with remarks, or a row that is not ticked.</summary>
+    public bool NeedsClaude => IsNewSupplier || HasConflict || HasRemarks || !Include || Match.Status != AnalysisStatus.Matched;
+
+    public string ReviewText => Reviewing ? Loc.T("Claude.RowReviewing")
+        : Review == null ? ""
+        : !Review.Ok ? Loc.T("Claude.RowNotReviewed")
+        : Review.Findings.Count == 0 ? Loc.T("Claude.RowAgrees")
+        : Loc.F("Claude.RowFindings", Review.Findings.Count);
+    public bool HasReviewText => ReviewText.Length > 0;
+    public bool ReviewHasFindings => Review is { Ok: true, Findings.Count: > 0 };
+
+    partial void OnReviewingChanged(bool value) { OnPropertyChanged(nameof(ReviewText)); OnPropertyChanged(nameof(HasReviewText)); }
+
+    partial void OnReviewChanged(ReviewResult? value)
+    {
+        OnPropertyChanged(nameof(ReviewText));
+        OnPropertyChanged(nameof(HasReviewText));
+        OnPropertyChanged(nameof(ReviewHasFindings));
+        OnPropertyChanged(nameof(SwiftNeedsCheck));
+        // banking details Claude reads differently: never ticked by itself (the user compares and ticks)
+        if (value?.HoldsBank == true && Include) SetInclude(false);
+        OnPropertyChanged(nameof(UntickReason));
+        Changed();
+    }
+
     private List<string> RemarkList()
     {
         var list = new List<string>();
@@ -289,6 +320,13 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             "Amount: " + (AmountText.Length > 0 ? AmountText : "-"),
             "Ticked: " + (Include ? "yes" : "no - " + UntickReason),
         };
+        if (Review is { Ok: true } rv)
+        {
+            l.Add("Claude review: " + (rv.Findings.Count == 0 ? "agrees with the engine" : rv.Findings.Count + " difference(s)"));
+            l.AddRange(rv.Findings.Select(f => $"• {ClaudeReview.FieldLabel(f.Field)} ({f.Kind}, {f.Confidence}): document \"{f.Document}\" - engine \"{f.Engine}\""
+                                                 + (f.Note.Length > 0 ? " - " + f.Note : "")));
+        }
+        else if (Review is { Ok: false } bad) l.Add("Claude review: not reviewed (" + bad.Error + ")");
         var remarks = RemarkList();
         if (remarks.Count > 0)
         {
@@ -344,6 +382,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             if (Amount == null) return Loc.T("Analysis.WhyNoAmount");
             if (SupplierName.Trim().Length == 0) return Loc.T("Analysis.WhyNoName");
             var hold = HoldingNotes.ToList();
+            if (hold.Count == 1 && hold[0] == "claude_review") return Loc.T("Claude.WhyHeld");
             if (hold.Count > 0) return Loc.F("Analysis.WhyNotes", string.Join(", ", hold));
             return _byHand ? Loc.T("Analysis.WhyByHand") : Loc.T("Analysis.WhyUnknown");
         }
@@ -466,6 +505,7 @@ public sealed partial class MassInvoiceViewModel
             else if (target.Draft == null && target.Result.Notes.Contains("category_from_name"))
                 form.Info = Loc.F("Analysis.CategoryFromName", target.Result.BusinessCategory);
         }
+        form.SetClaudeReview(item.Review);
         _reviewFormItem = item;
         IsReviewFormOpen = true;
     }
@@ -686,6 +726,7 @@ public sealed partial class MassInvoiceViewModel
                 }), _analysisCts.Token));
             if (results.Count == 0) { Status = Loc.T("Analysis.NoDocuments"); return; }
             ShowReview(results);
+            _ = ReviewWithClaudeAsync();
         }
         catch (OperationCanceledException) { Status = Loc.T("Analysis.Cancelled"); }
         catch (Exception ex) { Dialogs.Error(Loc.F("Analysis.Failed", ex.Message)); }
@@ -699,6 +740,67 @@ public sealed partial class MassInvoiceViewModel
 
     [RelayCommand]
     private void CancelAnalysis() => _analysisCts?.Cancel();
+
+    // ------------------------------------------------------------------ 0.37.0: Claude's review after the engine
+    private CancellationTokenSource? _claudeCts;
+    /// <summary>"Claude is reviewing 2 / 5 ..." under the review summary.</summary>
+    [ObservableProperty] private string _claudeStatus = "";
+
+    /// <summary>
+    /// Claude reads the documents that need a look (new suppliers, remarks, unticked) one after the other, in the background:
+    /// the review can be used meanwhile. Differences are shown on the row and in the supplier's form; banking ones keep the
+    /// row unticked; each disagreement is kept in the engine folder's REVIEWS. Claude never changes a value by itself.
+    /// </summary>
+    private async Task ReviewWithClaudeAsync()
+    {
+        if (!Main.Settings.ClaudeReview) return;
+        var todo = ReviewItems.Where(i => i.NeedsClaude).ToList();
+        if (todo.Count == 0) return;
+        var claude = ClaudeReviewer.Find();
+        if (claude == null) { ClaudeStatus = Loc.T("Claude.NotInstalled"); return; }
+        _claudeCts?.Cancel();
+        var cts = _claudeCts = new CancellationTokenSource();
+        var engineFolder = Main.Settings.AnalysisEngineFolder;
+        int done = 0, diffs = 0, failed = 0;
+        foreach (var i in todo) i.Reviewing = true;
+        try
+        {
+            foreach (var i in todo)
+            {
+                if (cts.IsCancellationRequested) break;
+                if (!ReviewItems.Contains(i)) continue;
+                ClaudeStatus = Loc.F("Claude.Progress", ++done, todo.Count);
+                var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token);
+                i.Reviewing = false;
+                i.Review = res;
+                if (res.Ok && res.Findings.Count > 0) diffs++;
+                if (!res.Ok) failed++;
+                if (IsReviewFormOpen && _reviewFormItem == i) ReviewForm.SetClaudeReview(res);
+                await Task.Run(() => ClaudeReviewer.Keep(engineFolder, i.Result, res));
+                // signed out / usage limit / no internet: the next documents would fail the same way
+                if (!res.Ok && res.Error is not ("file type" or "timeout" or "no answer" or "unreadable answer") && done == failed)
+                {
+                    ClaudeStatus = Loc.F("Claude.Unavailable", ShortError(res.Error));
+                    return;
+                }
+            }
+            ClaudeStatus = Loc.F("Claude.Done", done, diffs) + (failed > 0 ? "  ·  " + Loc.F("Claude.DoneFailed", failed) : "");
+        }
+        catch (OperationCanceledException) { ClaudeStatus = ""; }
+        finally
+        {
+            foreach (var i in todo) i.Reviewing = false;
+            if (_claudeCts == cts) _claudeCts = null;
+            cts.Dispose();
+            RecountReview();
+        }
+    }
+
+    private static string ShortError(string? e)
+    {
+        var line = (e ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+        return line.Length > 160 ? line[..160] + "…" : line;
+    }
 
     /// <summary>"TEST 2" before "TEST 10": file names in natural order.</summary>
     private static string SortKey(AnalysisResult r) =>
@@ -808,6 +910,8 @@ public sealed partial class MassInvoiceViewModel
     [RelayCommand]
     private void CloseReview()
     {
+        _claudeCts?.Cancel();
+        ClaudeStatus = "";
         ReviewNote = "";
         IsReviewing = false;
         ReviewHidden = false;

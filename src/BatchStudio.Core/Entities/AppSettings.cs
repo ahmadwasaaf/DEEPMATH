@@ -74,6 +74,9 @@ public sealed class AppSettings
     /// <summary>Folder of the extraction engine used by Mass Invoice › Analysis (SMART_EXTRACT_ENGINE V15 with deepmath_analyze.py).</summary>
     public string? AnalysisEngineFolder { get; set; }
 
+    /// <summary>0.37.0: after the engine, Claude (Claude Code on this computer) reviews new suppliers and documents with remarks.</summary>
+    public bool ClaudeReview { get; set; } = true;
+
     /// <summary>Windows notification for each new email (Google account in Settings).</summary>
     public bool MailToasts { get; set; } = true;
 

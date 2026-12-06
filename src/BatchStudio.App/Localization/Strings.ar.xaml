@@ -816,4 +816,29 @@
     <sys:String x:Key="Health.SameName">نفس الاسم متسجل أكتر من مرة</sys:String>
     <sys:String x:Key="Health.CloseName">أسماء متقاربة جدًا - ممكن تكون نفس الشركة؟</sys:String>
     <sys:String x:Key="Health.NoCategory">من غير كاتجوري</sys:String>
+    <!-- 0.37.0: Claude review -->
+    <sys:String x:Key="Claude.RowReviewing">Claude: بيراجع المستند…</sys:String>
+    <sys:String x:Key="Claude.RowNotReviewed">Claude: ماتراجعش</sys:String>
+    <sys:String x:Key="Claude.RowAgrees">Claude: متفق مع المحرك ✓</sys:String>
+    <sys:String x:Key="Claude.RowFindings">Claude: {0} اختلاف - افتح المورد عشان تشوفهم</sys:String>
+    <sys:String x:Key="Claude.WhyHeld">موقوف: Claude قرا البيانات البنكية بشكل مختلف - قارن في فورم المورد</sys:String>
+    <sys:String x:Key="Claude.NotInstalled">Claude Code مش متسطّب على الجهاز ده - المراجعة اتلغت</sys:String>
+    <sys:String x:Key="Claude.Progress">Claude بيراجع {0} / {1} …</sys:String>
+    <sys:String x:Key="Claude.Unavailable">مراجعة Claude وقفت: {0}</sys:String>
+    <sys:String x:Key="Claude.Done">Claude راجع {0} مستند: {1} فيهم اختلافات</sys:String>
+    <sys:String x:Key="Claude.DoneFailed">{0} ماتراجعوش</sys:String>
+    <sys:String x:Key="Claude.FormTitle">مراجعة Claude - اللي مكتوب في المستند (أخضر)</sys:String>
+    <sys:String x:Key="Claude.FormAgrees">Claude راجع المستند ده: كل حاجة مطابقة للي قراه المحرك.</sys:String>
+    <sys:String x:Key="Claude.Kind.wrong">مختلف</sys:String>
+    <sys:String x:Key="Claude.Kind.missing">ناقص</sys:String>
+    <sys:String x:Key="Claude.Kind.junk">مش موجود في المستند</sys:String>
+    <sys:String x:Key="Claude.Conf.high">واضح</sys:String>
+    <sys:String x:Key="Claude.Conf.medium">واضح نسبياً</sys:String>
+    <sys:String x:Key="Claude.Conf.low">مش واضح</sys:String>
+    <sys:String x:Key="Claude.BankHeld">بنكي - القرار ليك</sys:String>
+    <sys:String x:Key="Claude.EngineRead">المحرك قرا:</sys:String>
+    <sys:String x:Key="Claude.CopyTip">حدّد وانسخ (Ctrl+C) عشان تستخدمه في الخانة</sys:String>
+    <sys:String x:Key="Claude.Found">Claude Code موجود: {0}</sys:String>
+    <sys:String x:Key="Claude.SetToggle">Claude يراجع الموردين الجداد والمستندات اللي عليها ملاحظات</sys:String>
+    <sys:String x:Key="Claude.SetHint">بعد المحرك، Claude (Claude Code على الجهاز ده، باشتراكك) بيقرا المستند تاني ويوضّح بالأخضر اللي مختلف. مفيش حاجة بتتغير لوحدها، والاختلافات البنكية بتخلّي الصف من غير علامة صح.</sys:String>
 </ResourceDictionary>

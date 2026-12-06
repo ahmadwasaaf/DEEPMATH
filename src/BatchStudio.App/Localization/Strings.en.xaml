@@ -816,4 +816,29 @@
     <sys:String x:Key="Health.SameName">The same name saved more than once</sys:String>
     <sys:String x:Key="Health.CloseName">Very close names - the same company?</sys:String>
     <sys:String x:Key="Health.NoCategory">No category</sys:String>
+    <!-- 0.37.0: Claude review -->
+    <sys:String x:Key="Claude.RowReviewing">Claude: reviewing the document…</sys:String>
+    <sys:String x:Key="Claude.RowNotReviewed">Claude: not reviewed</sys:String>
+    <sys:String x:Key="Claude.RowAgrees">Claude: agrees with the engine ✓</sys:String>
+    <sys:String x:Key="Claude.RowFindings">Claude: {0} difference(s) - open the supplier to see them</sys:String>
+    <sys:String x:Key="Claude.WhyHeld">held: Claude read the banking details differently - compare in the supplier form</sys:String>
+    <sys:String x:Key="Claude.NotInstalled">Claude Code is not installed on this computer - Claude review skipped</sys:String>
+    <sys:String x:Key="Claude.Progress">Claude is reviewing {0} / {1} …</sys:String>
+    <sys:String x:Key="Claude.Unavailable">Claude review stopped: {0}</sys:String>
+    <sys:String x:Key="Claude.Done">Claude reviewed {0} document(s): {1} with differences</sys:String>
+    <sys:String x:Key="Claude.DoneFailed">{0} not reviewed</sys:String>
+    <sys:String x:Key="Claude.FormTitle">Claude review - what the document says (green)</sys:String>
+    <sys:String x:Key="Claude.FormAgrees">Claude checked this document: everything matches what the engine read.</sys:String>
+    <sys:String x:Key="Claude.Kind.wrong">different</sys:String>
+    <sys:String x:Key="Claude.Kind.missing">missing</sys:String>
+    <sys:String x:Key="Claude.Kind.junk">not in the document</sys:String>
+    <sys:String x:Key="Claude.Conf.high">clear</sys:String>
+    <sys:String x:Key="Claude.Conf.medium">fairly clear</sys:String>
+    <sys:String x:Key="Claude.Conf.low">unclear</sys:String>
+    <sys:String x:Key="Claude.BankHeld">banking - your decision</sys:String>
+    <sys:String x:Key="Claude.EngineRead">Engine read:</sys:String>
+    <sys:String x:Key="Claude.CopyTip">Select and copy (Ctrl+C) to use it in the field</sys:String>
+    <sys:String x:Key="Claude.Found">Claude Code found: {0}</sys:String>
+    <sys:String x:Key="Claude.SetToggle">Claude reviews new suppliers and documents with remarks</sys:String>
+    <sys:String x:Key="Claude.SetHint">After the engine, Claude (Claude Code on this computer, your Claude subscription) reads the document again and shows in green what differs. Nothing is changed by itself; banking differences keep the row unticked.</sys:String>
 </ResourceDictionary>

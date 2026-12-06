@@ -800,6 +800,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>0.37.0: Claude reviews new suppliers and documents with remarks after the engine.</summary>
+    public bool ClaudeReview
+    {
+        get => _main.Settings.ClaudeReview;
+        set
+        {
+            if (_main.Settings.ClaudeReview == value) return;
+            _main.Settings.ClaudeReview = value;
+            _main.SaveSettings();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Whether Claude Code is installed on this computer (claude.exe).</summary>
+    public string ClaudeNote => ClaudeReviewer.Find() is { } p ? Loc.F("Claude.Found", p) : Loc.T("Claude.NotInstalled");
+    public bool ClaudeFound => ClaudeReviewer.Find() != null;
+
     [ObservableProperty] private string _engineNote = "";
     [ObservableProperty] private bool _engineOk;
     [ObservableProperty] private bool _engineTesting;

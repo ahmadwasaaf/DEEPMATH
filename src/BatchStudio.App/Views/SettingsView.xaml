@@ -539,6 +539,20 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <!-- 0.37.0: Claude reviews after the engine -->
+                    <CheckBox Content="{DynamicResource Claude.SetToggle}" IsChecked="{Binding ClaudeReview}" Margin="0,14,0,0" />
+                    <TextBlock Text="{DynamicResource Claude.SetHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="26,2,0,0" />
+                    <TextBlock Text="{Binding ClaudeNote}" TextWrapping="Wrap" Margin="26,4,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ClaudeFound}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Border>
 

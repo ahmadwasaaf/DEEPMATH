@@ -144,6 +144,27 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         ShowReviewTools = export != null;
         IsPackaged = packaged;
         Info = "";
+        SetClaudeReview(null);
+    }
+
+    // ------------------------------------------------------------------ 0.37.0: Claude's review of the document
+    /// <summary>What Claude read differently from the engine (the document's value in green); nothing is filled by itself.</summary>
+    public ObservableCollection<ClaudeFindingView> ClaudeFindings { get; } = [];
+    [ObservableProperty] private string _claudeSummary = "";
+    [ObservableProperty] private bool _hasClaude;
+
+    public void SetClaudeReview(BatchStudio.Core.Analysis.ReviewResult? review)
+    {
+        ClaudeFindings.Clear();
+        if (review is not { Ok: true } || review.Findings.Count == 0)
+        {
+            ClaudeSummary = review is { Ok: true } ? Loc.T("Claude.FormAgrees") : "";
+            HasClaude = ClaudeSummary.Length > 0;
+            return;
+        }
+        foreach (var f in review.Findings) ClaudeFindings.Add(new ClaudeFindingView(f));
+        ClaudeSummary = review.Summary;
+        HasClaude = true;
     }
 
     [RelayCommand]
@@ -532,3 +553,15 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
 /// theme picked and the template; Approve all writes it.
 /// </summary>
 public sealed record ReviewDraft(string Name, IReadOnlyDictionary<string, string> Values, ThemeFieldViewModel? Theme, string Template);
+
+/// <summary>One difference as the form shows it: the field, the document's value (green), the engine's, why.</summary>
+public sealed class ClaudeFindingView(BatchStudio.Core.Analysis.ReviewFinding f)
+{
+    public string Label { get; } = BatchStudio.Core.Analysis.ClaudeReview.FieldLabel(f.Field);
+    public string Tag { get; } = "  ·  " + Loc.T("Claude.Kind." + f.Kind) + "  ·  " + Loc.T("Claude.Conf." + f.Confidence)
+                                 + (f.IsBank ? "  ·  " + Loc.T("Claude.BankHeld") : "");
+    public string Document { get; } = f.Kind == "junk" && f.Document.Length == 0 ? "—" : f.Document;
+    public string EngineLine { get; } = Loc.T("Claude.EngineRead") + " " + (f.Engine.Length > 0 ? f.Engine : "—");
+    public string Note { get; } = f.Note;
+    public bool HasNote => Note.Length > 0;
+}

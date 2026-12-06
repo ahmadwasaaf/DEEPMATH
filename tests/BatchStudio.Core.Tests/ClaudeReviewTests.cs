@@ -1,0 +1,62 @@
+using BatchStudio.Core.Analysis;
+
+namespace BatchStudio.Core.Tests;
+
+public class ClaudeReviewTests
+{
+    // the shape of Claude Code's answer (--output-format json) for a payment-provider letter like TESTS 43 (made-up values)
+    private const string Tests43 = @"{""type"": ""result"", ""is_error"": false, ""duration_ms"": 11215, ""result"": ""{\""verdict\"": \""issues\"", \""findings\"": [{\""field\"": \""bank_details.Beneficiary Bank Address\"", \""engine\"": \""Unit 9, 3/F, Demo Plaza, 1 Sample Road, Kowloon, Hong Kong\"", \""document\"": \""FLOOR 32, DEMO BANK BUILDING, 4-4A EXAMPLE ROAD\"", \""kind\"": \""junk\"", \""confidence\"": \""medium\"", \""note\"": \""The engine used the payment provider's address from the footer.\""}, {\""field\"": \""bank_details.Branch Code\"", \""engine\"": \""\"", \""document\"": \""368\"", \""kind\"": \""missing\"", \""confidence\"": \""high\"", \""note\"": \""The Branch Code row shows 368.\""}, {\""field\"": \""bank_details.Currencies\"", \""engine\"": \""\"", \""document\"": \""USD\"", \""kind\"": \""missing\"", \""confidence\"": \""high\"", \""note\"": \""The Acceptable Currencies box lists USD.\""}, {\""field\"": \""bank_details.Note\"", \""engine\"": \""Only SWIFT(T/T TS/RTGS(HK I 1\"", \""document\"": \""Only SWIFT(T/T) or CHATS/RTGS(HK Local) payments are supported by the following account.\"", \""kind\"": \""wrong\"", \""confidence\"": \""high\"", \""note\"": \""Cut and garbled.\""}], \""summary\"": \""The bank address came from the payment provider's footer; branch code and currency are missing.\""}""}";
+
+    [Fact]
+    public void The_answer_of_Claude_Code_is_read_finding_by_finding()
+    {
+        var r = ClaudeReview.Parse(Tests43);
+        Assert.True(r.Ok);
+        Assert.Equal("issues", r.Verdict);
+        Assert.Equal(4, r.Findings.Count);
+        var addr = r.Findings[0];
+        Assert.Equal("junk", addr.Kind);
+        Assert.StartsWith("FLOOR 32, DEMO BANK", addr.Document);
+        Assert.True(addr.IsBank);
+        Assert.Contains(r.Findings, f => f.Document == "368" && f.Kind == "missing" && f.Confidence == "high");
+        Assert.Contains(r.Findings, f => f.Document == "USD");
+        Assert.True(r.HoldsBank);
+    }
+
+    [Fact]
+    public void An_answer_in_a_code_block_and_an_agreement_are_read()
+    {
+        var r = ClaudeReview.Parse("Here it is:\n```json\n{\"verdict\":\"ok\",\"findings\":[],\"summary\":\"All match.\"}\n```");
+        Assert.True(r.Ok);
+        Assert.Empty(r.Findings);
+        Assert.False(r.HoldsBank);
+        Assert.Equal("All match.", r.Summary);
+    }
+
+    [Fact]
+    public void An_error_or_no_answer_is_not_a_review()
+    {
+        Assert.False(ClaudeReview.Parse("{\"type\":\"result\",\"is_error\":true,\"result\":\"Not logged in\"}").Ok);
+        Assert.False(ClaudeReview.Parse("I could not open the file.").Ok);
+    }
+
+    [Fact]
+    public void Only_sure_banking_differences_hold_the_row()
+    {
+        var r = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":[{\"field\":\"company_address\",\"engine\":\"\",\"document\":\"Room 5\",\"kind\":\"missing\",\"confidence\":\"high\"},"
+            + "{\"field\":\"bank_details.Account Number\",\"engine\":\"123\",\"document\":\"128\",\"kind\":\"wrong\",\"confidence\":\"low\"}]}");
+        Assert.Equal(2, r.Findings.Count);
+        Assert.False(r.HoldsBank);          // the address is not banking; the account difference is unclear (low)
+        Assert.Equal("Company address", ClaudeReview.FieldLabel("company_address"));
+        Assert.Equal("Branch Code", ClaudeReview.FieldLabel("bank_details.Branch Code"));
+    }
+
+    [Fact]
+    public void The_engine_reading_goes_to_Claude_as_json()
+    {
+        var j = ClaudeReview.EngineJson(new AnalysisResult { CompanyName = "义乌 TEST CO., LTD", Bank = "Account Number: 1\nSWIFT: ABCDCNBJ" });
+        Assert.Contains("\"company_name\": \"义乌 TEST CO., LTD\"", j);
+        Assert.Contains("SWIFT: ABCDCNBJ", j);
+        Assert.Contains("document.jpeg", ClaudeReview.Prompt("document.jpeg"));
+    }
+}
