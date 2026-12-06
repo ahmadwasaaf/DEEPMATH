@@ -16,6 +16,8 @@ namespace BatchStudio.App.Services;
 public static class ClaudeReviewer
 {
     public const int TimeoutSeconds = 180;
+    /// <summary>0.39.0: a new supplier's review with online research takes longer.</summary>
+    public const int ResearchTimeoutSeconds = 360;
 
     /// <summary>claude.exe: the native install (%USERPROFILE%\.local\bin), else on the PATH; null when not installed.</summary>
     public static string? Find()
@@ -35,7 +37,7 @@ public static class ClaudeReviewer
         return null;
     }
 
-    public static async Task<ReviewResult> ReviewAsync(string claude, AnalysisResult r, string documentPath, CancellationToken ct)
+    public static async Task<ReviewResult> ReviewAsync(string claude, AnalysisResult r, string documentPath, CancellationToken ct, bool research = false)
     {
         var sw = Stopwatch.StartNew();
         var dir = Path.Combine(Path.GetTempPath(), "DEEPMATH_review", Guid.NewGuid().ToString("N"));
@@ -58,14 +60,16 @@ public static class ClaudeReviewer
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
-            foreach (var a in new[] { "-p", "--tools", "Read", "--allowedTools", "Read", "--output-format", "json" }) psi.ArgumentList.Add(a);
+            // read only; a new supplier may also search the web (its details only - never banking data)
+            var tools = research ? "Read,WebSearch,WebFetch" : "Read";
+            foreach (var a in new[] { "-p", "--tools", tools, "--allowedTools", tools, "--output-format", "json" }) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi) ?? throw new InvalidOperationException("Claude Code did not start.");
-            await p.StandardInput.WriteAsync(ClaudeReview.Prompt(doc));
+            await p.StandardInput.WriteAsync(research ? ClaudeReview.ResearchPrompt(doc) : ClaudeReview.Prompt(doc));
             p.StandardInput.Close();
             var outTask = p.StandardOutput.ReadToEndAsync();
             var errTask = p.StandardError.ReadToEndAsync();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+            timeout.CancelAfter(TimeSpan.FromSeconds(research ? ResearchTimeoutSeconds : TimeoutSeconds));
             try { await p.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException)
             {
@@ -147,7 +151,7 @@ public static class ClaudeReviewer
     /// <summary>A disagreement kept for improving the engine: REVIEWS\yyyy-MM-dd\&lt;document&gt;.json in the engine folder.</summary>
     public static void Keep(string? engineFolder, AnalysisResult r, ReviewResult review)
     {
-        if (string.IsNullOrWhiteSpace(engineFolder) || !review.Ok || review.Findings.Count == 0) return;
+        if (string.IsNullOrWhiteSpace(engineFolder) || !review.Ok || review.Findings.Count + review.Research.Count == 0) return;
         try
         {
             var dir = Path.Combine(engineFolder, "REVIEWS", DateTime.Now.ToString("yyyy-MM-dd"));
@@ -163,6 +167,11 @@ public static class ClaudeReviewer
                 {
                     ["field"] = f.Field, ["engine"] = f.Engine, ["document"] = f.Document,
                     ["kind"] = f.Kind, ["confidence"] = f.Confidence, ["note"] = f.Note,
+                })]),
+                ["seconds"] = Math.Round(review.Seconds, 1),
+                ["research"] = new System.Text.Json.Nodes.JsonArray([.. review.Research.Select(x => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
+                {
+                    ["field"] = x.Field, ["value"] = x.Value, ["source"] = x.Source, ["url"] = x.Url,
                 })]),
             };
             File.WriteAllText(Path.Combine(dir, name + ".json"),

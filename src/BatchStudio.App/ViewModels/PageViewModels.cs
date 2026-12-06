@@ -813,6 +813,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>0.39.0: new suppliers are also researched online (never banking data).</summary>
+    public bool ClaudeResearch
+    {
+        get => _main.Settings.ClaudeResearch;
+        set
+        {
+            if (_main.Settings.ClaudeResearch == value) return;
+            _main.Settings.ClaudeResearch = value;
+            _main.SaveSettings();
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Whether Claude Code is installed on this computer (claude.exe).</summary>
     public string ClaudeNote => ClaudeReviewer.Find() is { } p ? Loc.F("Claude.Found", p) : Loc.T("Claude.NotInstalled");
     public bool ClaudeFound => ClaudeReviewer.Find() != null;

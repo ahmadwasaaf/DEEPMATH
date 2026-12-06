@@ -144,7 +144,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         ShowReviewTools = export != null;
         IsPackaged = packaged;
         Info = "";
-        SetClaudeReview(null);
+        SetClaudeReview(null, null);
     }
 
     // ------------------------------------------------------------------ 0.37.0: Claude's review of the document
@@ -153,18 +153,53 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     [ObservableProperty] private string _claudeSummary = "";
     [ObservableProperty] private bool _hasClaude;
 
-    public void SetClaudeReview(BatchStudio.Core.Analysis.ReviewResult? review)
+    /// <summary>0.39.0: what Claude found online for a new supplier; "Use" puts it in its field (an empty one; Activities gets a new line).</summary>
+    public ObservableCollection<ResearchView> ClaudeResearch { get; } = [];
+    [ObservableProperty] private bool _hasResearch;
+
+    public void SetClaudeReview(BatchStudio.Core.Analysis.ReviewResult? review, Func<BatchStudio.Core.Analysis.ReviewFinding, bool>? covered)
     {
         ClaudeFindings.Clear();
-        if (review is not { Ok: true } || review.Findings.Count == 0)
+        ClaudeResearch.Clear();
+        HasResearch = false;
+        if (review is not { Ok: true })
         {
-            ClaudeSummary = review is { Ok: true } ? Loc.T("Claude.FormAgrees") : "";
-            HasClaude = ClaudeSummary.Length > 0;
+            ClaudeSummary = "";
+            HasClaude = false;
             return;
         }
-        foreach (var f in review.Findings) ClaudeFindings.Add(new ClaudeFindingView(f));
-        ClaudeSummary = review.Summary;
+        foreach (var f in review.Findings) ClaudeFindings.Add(new ClaudeFindingView(f, covered?.Invoke(f) == true));
+        foreach (var r in review.Research) ClaudeResearch.Add(new ResearchView(r, UseResearch));
+        HasResearch = ClaudeResearch.Count > 0;
+        ClaudeSummary = review.Findings.Count == 0 ? Loc.T("Claude.FormAgrees") : review.Summary;
         HasClaude = true;
+    }
+
+    /// <summary>A detail found online into the form: native name / address only into an empty field; activities and contact as a new line of Activities.</summary>
+    private string UseResearch(BatchStudio.Core.Analysis.ResearchItem r)
+    {
+        bool Is(NewFieldViewModel f, params string[] words) => words.Any(w => f.Caption.Contains(w, StringComparison.OrdinalIgnoreCase));
+        var fields = Fields.OfType<NewFieldViewModel>().ToList();
+        NewFieldViewModel? target = r.Field switch
+        {
+            "native_name" => fields.FirstOrDefault(f => Is(f, "Chinese", "Native", "Local")),
+            "address" => fields.FirstOrDefault(f => Is(f, "Address") && !Is(f, "Bank")),
+            _ => fields.FirstOrDefault(f => Is(f, "Activit")),
+        };
+        if (target == null) return Loc.T("Claude.UseNoField");
+        var now = (target.Value ?? "").Trim();
+        if (r.Field is "native_name" or "address")
+        {
+            if (now.Length > 0 && !now.Equals("Company Address:", StringComparison.OrdinalIgnoreCase)) return Loc.F("Claude.UseNotEmpty", target.Caption);
+            target.Value = r.Field == "address" && target.Caption.Contains("Company Address", StringComparison.OrdinalIgnoreCase) && !r.Value.StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
+                ? "Company Address: " + r.Value : r.Value;
+        }
+        else
+        {
+            if (now.Contains(r.Value, StringComparison.OrdinalIgnoreCase)) return "";
+            target.Value = now.Length == 0 ? r.Value : now + "\n" + r.Value;
+        }
+        return "";
     }
 
     [RelayCommand]
@@ -652,13 +687,49 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
 public sealed record ReviewDraft(string Name, IReadOnlyDictionary<string, string> Values, ThemeFieldViewModel? Theme, string Template);
 
 /// <summary>One difference as the form shows it: the field, the document's value (green), the engine's, why.</summary>
-public sealed class ClaudeFindingView(BatchStudio.Core.Analysis.ReviewFinding f)
+public sealed class ClaudeFindingView(BatchStudio.Core.Analysis.ReviewFinding f, bool covered = false)
 {
     public string Label { get; } = BatchStudio.Core.Analysis.ClaudeReview.FieldLabel(f.Field);
+    /// <summary>0.39.0: the saved supplier already has this value (shown for the engine's improvement; it holds nothing).</summary>
+    public bool Covered { get; } = covered;
     public string Tag { get; } = "  ·  " + Loc.T("Claude.Kind." + f.Kind) + "  ·  " + Loc.T("Claude.Conf." + f.Confidence)
-                                 + (f.IsBank ? "  ·  " + Loc.T("Claude.BankHeld") : "");
+                                 + (covered ? "  ·  " + Loc.T("Claude.AlreadySaved") : f.IsBank ? "  ·  " + Loc.T("Claude.BankHeld") : "");
     public string Document { get; } = f.Kind == "junk" && f.Document.Length == 0 ? "—" : f.Document;
     public string EngineLine { get; } = Loc.T("Claude.EngineRead") + " " + (f.Engine.Length > 0 ? f.Engine : "—");
     public string Note { get; } = f.Note;
     public bool HasNote => Note.Length > 0;
+}
+
+/// <summary>0.39.0: a detail Claude found online for a new supplier, with its source and a "Use" button.</summary>
+public sealed partial class ResearchView : ObservableObject
+{
+    private readonly BatchStudio.Core.Analysis.ResearchItem _item;
+    private readonly Func<BatchStudio.Core.Analysis.ResearchItem, string> _use;
+
+    public ResearchView(BatchStudio.Core.Analysis.ResearchItem item, Func<BatchStudio.Core.Analysis.ResearchItem, string> use)
+    {
+        _item = item;
+        _use = use;
+    }
+
+    public string Label => Loc.T("Claude.Research." + _item.Field);
+    public string Value => _item.Value;
+    public string Source => _item.IsSuggestion ? Loc.T("Claude.SourceSuggested") : Loc.T("Claude.SourceOnline");
+    public string Url => _item.Url;
+    public bool HasUrl => _item.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+    [ObservableProperty] private bool _used;
+    [ObservableProperty] private string _message = "";
+
+    [RelayCommand]
+    private void Use()
+    {
+        if (Used) return;
+        var error = _use(_item);
+        if (error.Length > 0) { Message = error; return; }
+        Message = "";
+        Used = true;
+    }
+
+    [RelayCommand]
+    private void OpenUrl() { if (HasUrl) Shell.OpenUrl(Url); }
 }

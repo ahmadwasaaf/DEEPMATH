@@ -228,6 +228,22 @@ public static class SupplierEnrichment
         return res;
     }
 
+    /// <summary>
+    /// 0.39.0: a value already saved with the supplier (a line of its saved account or record with that value; a long value
+    /// anywhere in it) - what Claude finds missing in the engine's reading but the saved data already has.
+    /// </summary>
+    public static bool IsSaved(string? value, string? saved, string? record = null)
+    {
+        var v = Alnum(value);
+        if (v.Length == 0) return false;
+        var all = (saved ?? "") + "\n" + (record ?? "");
+        if (Lines(all).Any(l => Alnum(l.Value) == v || Alnum(l.Raw) == v)) return true;
+        // a SWIFT with / without its branch "XXX" (only when the value is one SWIFT code, against saved SWIFT lines)
+        if (Regex.IsMatch(v, @"^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$")
+            && Lines(all).Any(l => l.Key is "swift" or "intswift" && SwiftCodes(l.Value).Contains(v[..8]))) return true;
+        return v.Length >= 6 && Alnum(all).Contains(v);
+    }
+
     /// <summary>The intermediary SWIFT written in a paragraph (null when none).</summary>
     public static string? IntermediarySwift(string? text) =>
         Lines(text).FirstOrDefault(l => l.Key == "intswift" && l.Value.Length > 0) is { } l

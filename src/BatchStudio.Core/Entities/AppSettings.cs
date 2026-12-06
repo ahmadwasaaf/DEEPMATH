@@ -77,6 +77,9 @@ public sealed class AppSettings
     /// <summary>0.37.0: after the engine, Claude (Claude Code on this computer) reviews new suppliers and documents with remarks.</summary>
     public bool ClaudeReview { get; set; } = true;
 
+    /// <summary>0.39.0: Claude also researches new suppliers online (native name, address, activities, contact - never banking data).</summary>
+    public bool ClaudeResearch { get; set; } = true;
+
     /// <summary>Windows notification for each new email (Google account in Settings).</summary>
     public bool MailToasts { get; set; } = true;
 

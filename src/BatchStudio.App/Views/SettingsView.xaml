@@ -542,6 +542,8 @@
                     <!-- 0.37.0: Claude reviews after the engine -->
                     <CheckBox Content="{DynamicResource Claude.SetToggle}" IsChecked="{Binding ClaudeReview}" Margin="0,14,0,0" />
                     <TextBlock Text="{DynamicResource Claude.SetHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="26,2,0,0" />
+                    <CheckBox Content="{DynamicResource Claude.SetResearch}" IsChecked="{Binding ClaudeResearch}" Margin="26,8,0,0" IsEnabled="{Binding ClaudeReview}" />
+                    <TextBlock Text="{DynamicResource Claude.SetResearchHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="52,2,0,0" />
                     <TextBlock Text="{Binding ClaudeNote}" TextWrapping="Wrap" Margin="26,4,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">

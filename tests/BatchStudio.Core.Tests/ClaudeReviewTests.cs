@@ -59,4 +59,20 @@ public class ClaudeReviewTests
         Assert.Contains("SWIFT: ABCDCNBJ", j);
         Assert.Contains("document.jpeg", ClaudeReview.Prompt("document.jpeg"));
     }
+
+    [Fact]
+    public void Online_research_of_a_new_supplier_is_read_and_never_banking()
+    {
+        var r = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":["
+            + "{\"field\":\"native_name\",\"value\":\"示例阀门有限公司\",\"source\":\"suggested_translation\",\"url\":\"\"},"
+            + "{\"field\":\"address\",\"value\":\"22 Demo Street, Kowloon\",\"source\":\"online\",\"url\":\"https://example.com/about\"},"
+            + "{\"field\":\"bank_details.SWIFT\",\"value\":\"DEMOHKHH\",\"source\":\"online\"}]}");
+        Assert.True(r.Ok);
+        Assert.Equal(2, r.Research.Count);                       // a banking "finding" from the web is dropped
+        Assert.True(r.Research[0].IsSuggestion);
+        Assert.Equal("https://example.com/about", r.Research[1].Url);
+        Assert.Contains("native_name", ClaudeReview.ResearchPrompt("document.pdf"));
+        Assert.Contains("document.pdf", ClaudeReview.ResearchPrompt("document.pdf"));
+        Assert.DoesNotContain("native_name", ClaudeReview.Prompt("document.pdf"));
+    }
 }

@@ -24,6 +24,17 @@ public sealed class ReviewResult
     public bool Ok => Error == null;
     /// <summary>A sure difference in the banking details: the row waits for the user.</summary>
     public bool HoldsBank => Ok && Findings.Any(f => f.IsBank && f.IsSure);
+    /// <summary>0.39.0: what Claude found online for a new supplier (never banking data).</summary>
+    public List<ResearchItem> Research { get; init; } = [];
+}
+
+/// <summary>
+/// 0.39.0: a new supplier's detail found online: native_name | address | activities | contact. Source "online" (with its
+/// page) or "suggested_translation" (no registered name found: Claude's closest translation).
+/// </summary>
+public sealed record ResearchItem(string Field, string Value, string Source, string Url)
+{
+    public bool IsSuggestion => Source == "suggested_translation";
 }
 
 /// <summary>
@@ -35,6 +46,21 @@ public static class ClaudeReview
 {
     /// <summary>Files Claude reads as they are; Word / Excel / text documents go as plain text.</summary>
     public static readonly HashSet<string> DirectTypes = new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp" };
+
+    /// <summary>0.39.0: a new supplier: the review plus online research for the details the document does not give.</summary>
+    public static string ResearchPrompt(string documentFile) => Prompt(documentFile).TrimEnd() + "\n\n" + """
+        8. This supplier is NEW. After the review, research the company online (WebSearch / WebFetch) to complete
+           the details the document does not give:
+           - native_name : its registered name in its own language (Chinese, Hindi, Arabic ...). If it cannot be
+                           found online, give your closest translation with source "suggested_translation".
+           - address     : the company's address, ONLY when the document gives none.
+           - activities  : a short summary of what the company does, with useful facts (products, founded, website).
+           - contact     : phone numbers / e-mail / website found online.
+           Never use online information for the banking details: they come from the document only.
+           Make sure the company you found is the same one (name, city, products). If unsure, leave it out.
+           Add to the same JSON object:
+           "research":[{"field":"native_name|address|activities|contact","value":"...","source":"online|suggested_translation","url":"page used"}]
+        """;
 
     public static string Prompt(string documentFile) => $$"""
         You are the reviewer for DEEPMATH, a program that extracts a supplier's company and banking details from a document.
@@ -107,11 +133,22 @@ public static class ClaudeReview
                     findings.Add(new ReviewFinding(S("field"), S("engine"), S("document"),
                         kind is "wrong" or "missing" or "junk" ? kind : "wrong", conf is "high" or "medium" or "low" ? conf : "low", S("note")));
                 }
+            var research = new List<ResearchItem>();
+            if (o["research"] is JsonArray ra)
+                foreach (var f in ra.OfType<JsonObject>())
+                {
+                    string S(string k) => f[k]?.ToString().Trim() ?? "";
+                    var field = S("field").ToLowerInvariant();
+                    if (field is not ("native_name" or "address" or "activities" or "contact") || S("value").Length == 0) continue;
+                    if (IsBankField(field)) continue;
+                    research.Add(new ResearchItem(field, S("value"), S("source") == "suggested_translation" ? "suggested_translation" : "online", S("url")));
+                }
             return new ReviewResult
             {
                 Verdict = findings.Count == 0 ? "ok" : "issues",
                 Findings = findings,
                 Summary = o["summary"]?.ToString().Trim() ?? "",
+                Research = research,
             };
         }
         catch (Exception ex) { return new ReviewResult { Error = ex.Message }; }

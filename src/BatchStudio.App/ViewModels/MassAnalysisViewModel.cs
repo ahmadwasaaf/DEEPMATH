@@ -58,7 +58,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
                                                      && !(IntermediaryConfirmed && n == "intermediary_swift_known")   // 0.38.0: the saved intermediary SWIFT
                                                      && !(n == "ocr_cleaned" && OcrCleanSafe))
                                      .Concat(Result.Notes.Where(n => n == "bank_name_from_saved" && Match.Status != AnalysisStatus.Matched)) // 0.34.0: a new supplier / account whose bank name is not in the document
-                                     .Concat(Review?.HoldsBank == true ? new[] { "claude_review" } : Array.Empty<string>())
+                                     .Concat(ReviewHolds ? new[] { "claude_review" } : Array.Empty<string>())
                                      .Concat(BankCompare is { HasChanged: true } ? new[] { "bank_changed" }
                                            : BankCompare is { HasAdded: true } ? new[] { "bank_lines_new" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
 
@@ -247,11 +247,15 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>Empty fields of the saved supplier the document fills (address, Chinese name, contact, activities): added by Approve all.</summary>
     public List<(string Header, string Value)> InfoToAdd { get; private set; } = [];
 
-    internal void SetEnrichment(BankComparison? cmp, int? bank, string savedText, bool intermediaryOk, List<(string, string)> info)
+    /// <summary>The saved supplier's other fields (Activities, notes ...), for what is already saved.</summary>
+    public string SavedRecordText { get; private set; } = "";
+
+    internal void SetEnrichment(BankComparison? cmp, int? bank, string savedText, bool intermediaryOk, List<(string, string)> info, string record = "")
     {
         BankCompare = cmp is { Any: true } ? cmp : null;
         CompareBank = bank;
         SavedBankText = savedText;
+        SavedRecordText = record;
         IntermediaryConfirmed = intermediaryOk;
         InfoToAdd = info;
         if (SwiftNeedsCheck && Include) SetInclude(false);
@@ -267,13 +271,30 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>Reviewed by Claude: a new supplier, a document with remarks, or a row that is not ticked.</summary>
     public bool NeedsClaude => IsNewSupplier || HasConflict || HasRemarks || !Include || Match.Status != AnalysisStatus.Matched;
 
-    public string ReviewText => Reviewing ? Loc.T("Claude.RowReviewing")
-        : Review == null ? ""
-        : !Review.Ok ? Loc.T("Claude.RowNotReviewed")
-        : Review.Findings.Count == 0 ? Loc.T("Claude.RowAgrees")
-        : Loc.F("Claude.RowFindings", Review.Findings.Count);
+    /// <summary>0.39.0: what Claude finds that the saved supplier (this account / its record) already has: shown, never holding.</summary>
+    public bool IsCovered(ReviewFinding f) => SavedBankText.Length > 0 && f.Kind != "junk"
+                                              && SupplierEnrichment.IsSaved(f.Document, SavedBankText, SavedRecordText);
+    private int OpenFindings => Review is { Ok: true } r ? r.Findings.Count(f => !IsCovered(f)) : 0;
+    private int CoveredFindings => Review is { Ok: true } r ? r.Findings.Count(IsCovered) : 0;
+
+    /// <summary>A sure banking difference that the saved data does not already have: the row waits for the user.</summary>
+    public bool ReviewHolds => Review is { Ok: true } r && r.Findings.Any(f => f.IsBank && f.IsSure && !IsCovered(f));
+
+    public string ReviewText
+    {
+        get
+        {
+            if (Reviewing) return Loc.T("Claude.RowReviewing");
+            if (Review == null) return "";
+            if (!Review.Ok) return Loc.T("Claude.RowNotReviewed");
+            var t = OpenFindings == 0 ? Loc.T("Claude.RowAgrees") : Loc.F("Claude.RowFindings", OpenFindings);
+            if (CoveredFindings > 0) t += "  ·  " + Loc.F("Claude.RowCovered", CoveredFindings);
+            if (Review.Research.Count > 0) t += "  ·  " + Loc.F("Claude.RowResearch", Review.Research.Count);
+            return t + "  ·  " + Loc.F("Claude.RowSeconds", Math.Round(Review.Seconds));
+        }
+    }
     public bool HasReviewText => ReviewText.Length > 0;
-    public bool ReviewHasFindings => Review is { Ok: true, Findings.Count: > 0 };
+    public bool ReviewHasFindings => OpenFindings > 0 || Review is { Ok: true, Research.Count: > 0 };
 
     partial void OnReviewingChanged(bool value) { OnPropertyChanged(nameof(ReviewText)); OnPropertyChanged(nameof(HasReviewText)); }
 
@@ -284,7 +305,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ReviewHasFindings));
         OnPropertyChanged(nameof(SwiftNeedsCheck));
         // banking details Claude reads differently: never ticked by itself (the user compares and ticks)
-        if (value?.HoldsBank == true && Include) SetInclude(false);
+        if (ReviewHolds && Include) SetInclude(false);
         OnPropertyChanged(nameof(UntickReason));
         Changed();
     }
@@ -353,9 +374,15 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         };
         if (Review is { Ok: true } rv)
         {
-            l.Add("Claude review: " + (rv.Findings.Count == 0 ? "agrees with the engine" : rv.Findings.Count + " difference(s)"));
-            l.AddRange(rv.Findings.Select(f => $"• {ClaudeReview.FieldLabel(f.Field)} ({f.Kind}, {f.Confidence}): document \"{f.Document}\" - engine \"{f.Engine}\""
+            l.Add("Claude review: " + (OpenFindings == 0 ? "agrees" : OpenFindings + " difference(s)")
+                  + (CoveredFindings > 0 ? $", {CoveredFindings} already saved" : "") + $" ({rv.Seconds:0.0} s)");
+            l.AddRange(rv.Findings.Select(f => $"• {ClaudeReview.FieldLabel(f.Field)} ({f.Kind}, {f.Confidence}{(IsCovered(f) ? ", already saved" : "")}): document \"{f.Document}\" - engine \"{f.Engine}\""
                                                  + (f.Note.Length > 0 ? " - " + f.Note : "")));
+            if (rv.Research.Count > 0)
+            {
+                l.Add("Claude online research (new supplier):");
+                l.AddRange(rv.Research.Select(x => $"• {x.Field} ({(x.IsSuggestion ? "suggested translation" : "online")}): {x.Value}" + (x.Url.Length > 0 ? " - " + x.Url : "")));
+            }
         }
         else if (Review is { Ok: false } bad) l.Add("Claude review: not reviewed (" + bad.Error + ")");
         var remarks = RemarkList();
@@ -556,7 +583,7 @@ public sealed partial class MassInvoiceViewModel
             else if (target.Draft == null && target.Result.Notes.Contains("category_from_name"))
                 form.Info = Loc.F("Analysis.CategoryFromName", target.Result.BusinessCategory);
         }
-        form.SetClaudeReview(item.Review);
+        form.SetClaudeReview(item.Review, item.IsCovered);
         _reviewFormItem = item;
         IsReviewFormOpen = true;
     }
@@ -835,7 +862,7 @@ public sealed partial class MassInvoiceViewModel
             for (int c = 1; c < headers.Count && c < values.Length && c < fresh.Length; c++)
                 if (!SupplierBanks.IsBankHeader(headers, c) && InfoHeader.IsMatch(headers[c]) && values[c].Trim().Length == 0 && fresh[c].Trim().Length > 0)
                     info.Add((headers[c], fresh[c].Trim()));
-            it.SetEnrichment(cmp, acc?.Number, acc?.Text ?? "", interOk, info);
+            it.SetEnrichment(cmp, acc?.Number, acc?.Text ?? "", interOk, info, record);
         }
         catch { }
     }
@@ -869,12 +896,15 @@ public sealed partial class MassInvoiceViewModel
                 if (cts.IsCancellationRequested) break;
                 if (!ReviewItems.Contains(i)) continue;
                 ClaudeStatus = Loc.F("Claude.Progress", ++done, todo.Count);
-                var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token);
+                // 0.39.0: a new supplier is also researched online (its details only, never banking data)
+                bool research = Main.Settings.ClaudeResearch && i.IsNewSupplier && !i.IsTestDocument;
+                if (research) ClaudeStatus = Loc.F("Claude.ProgressResearch", done, todo.Count);
+                var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token, research);
                 i.Reviewing = false;
                 i.Review = res;
                 if (res.Ok && res.Findings.Count > 0) diffs++;
                 if (!res.Ok) failed++;
-                if (IsReviewFormOpen && _reviewFormItem == i) ReviewForm.SetClaudeReview(res);
+                if (IsReviewFormOpen && _reviewFormItem == i) ReviewForm.SetClaudeReview(res, i.IsCovered);
                 await Task.Run(() => ClaudeReviewer.Keep(engineFolder, i.Result, res));
                 // signed out / usage limit / no internet: the next documents would fail the same way
                 if (!res.Ok && res.Error is not ("file type" or "timeout" or "no answer" or "unreadable answer") && done == failed)

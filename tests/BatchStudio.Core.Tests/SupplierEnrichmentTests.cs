@@ -62,4 +62,16 @@ public class SupplierEnrichmentTests
         var cmp = SupplierEnrichment.Compare("Account Number: 1", "Account Number: 1\nIFSC Code: DEMO0000042", "Bank info: IFSC Code DEMO0000042");
         Assert.False(cmp.Any);
     }
+
+    [Fact]
+    public void What_Claude_finds_missing_but_the_supplier_has_saved_is_already_saved()
+    {
+        const string saved = "Account Number: 1\nBank Code: 003\nBranch Code: 368\nCurrency: USD";
+        Assert.True(SupplierEnrichment.IsSaved("368", saved));
+        Assert.True(SupplierEnrichment.IsSaved("USD", saved));
+        Assert.False(SupplierEnrichment.IsSaved("369", saved));
+        Assert.False(SupplierEnrichment.IsSaved("36", saved));        // a short value must be a whole saved value
+        Assert.True(SupplierEnrichment.IsSaved("CITIUS33XXX", "Intermediary SWIFT: CITIUS33"));
+        Assert.True(SupplierEnrichment.IsSaved("UTIB0000042", "Account Number: 1", "Bank info: IFSC UTIB0000042"));
+    }
 }

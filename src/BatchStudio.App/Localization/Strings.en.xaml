@@ -853,4 +853,23 @@
     <sys:String x:Key="Enrich.NoFreeAccount">The document changes a saved bank value, but the supplier has no free Banking Details column for the updated version.</sys:String>
     <sys:String x:Key="Enrich.KeepAsk">Banking Details {0} and Banking Details {0} UPDATED are both kept.&#10;&#10;Yes: keep the UPDATED one only (it becomes Banking Details {0})&#10;No: keep the saved one only&#10;Cancel: keep both (the updated one as its own account)</sys:String>
     <sys:String x:Key="Enrich.EditTip">Edit the text (the green marks show what the document adds or changes)</sys:String>
+    <!-- 0.39.0: already saved, online research -->
+    <sys:String x:Key="Claude.RowCovered">{0} already saved</sys:String>
+    <sys:String x:Key="Claude.RowResearch">online: {0} detail(s)</sys:String>
+    <sys:String x:Key="Claude.RowSeconds">{0} s</sys:String>
+    <sys:String x:Key="Claude.ProgressResearch">Claude is reviewing {0} / {1} and researching the new supplier online …</sys:String>
+    <sys:String x:Key="Claude.AlreadySaved">already saved ✓</sys:String>
+    <sys:String x:Key="Claude.ResearchTitle">Found online (new supplier) - never banking data</sys:String>
+    <sys:String x:Key="Claude.Research.native_name">Native name</sys:String>
+    <sys:String x:Key="Claude.Research.address">Company address</sys:String>
+    <sys:String x:Key="Claude.Research.activities">Activities</sys:String>
+    <sys:String x:Key="Claude.Research.contact">Contact</sys:String>
+    <sys:String x:Key="Claude.SourceOnline">online</sys:String>
+    <sys:String x:Key="Claude.SourceSuggested">suggested translation (not found online)</sys:String>
+    <sys:String x:Key="Claude.Use">Use</sys:String>
+    <sys:String x:Key="Claude.Used">✓ Added</sys:String>
+    <sys:String x:Key="Claude.UseNoField">No field for this detail in the form.</sys:String>
+    <sys:String x:Key="Claude.UseNotEmpty">"{0}" is not empty - nothing replaced.</sys:String>
+    <sys:String x:Key="Claude.SetResearch">New suppliers: also research the company online</sys:String>
+    <sys:String x:Key="Claude.SetResearchHint">Native name (or a suggested translation), address when the document has none, activities and contact - shown green with their source; "Use" adds one to the form. Banking details always come from the document only.</sys:String>
 </ResourceDictionary>
