@@ -841,4 +841,16 @@
     <sys:String x:Key="Claude.Found">Claude Code موجود: {0}</sys:String>
     <sys:String x:Key="Claude.SetToggle">Claude يراجع الموردين الجداد والمستندات اللي عليها ملاحظات</sys:String>
     <sys:String x:Key="Claude.SetHint">بعد المحرك، Claude (Claude Code على الجهاز ده، باشتراكك) بيقرا المستند تاني ويوضّح بالأخضر اللي مختلف. مفيش حاجة بتتغير لوحدها، والاختلافات البنكية بتخلّي الصف من غير علامة صح.</sys:String>
+    <!-- 0.38.0: saved suppliers against their documents -->
+    <sys:String x:Key="Enrich.RowChanged">المستند بيغيّر في البيانات البنكية المحفوظة {0} ({1}) - قارن وقرر في فورم المورد</sys:String>
+    <sys:String x:Key="Enrich.RowAdded">المستند بيضيف للبيانات البنكية المحفوظة {0}: {1} - ظاهرة بالأخضر في فورم المورد</sys:String>
+    <sys:String x:Key="Enrich.RowInfo">خانات فاضية في بيانات المورد هتتملا من المستند عند Approve all: {0}</sys:String>
+    <sys:String x:Key="Enrich.IntermediarySaved">سويفت البنك الوسيط المصحح هو نفس المحفوظ مع الحساب ده</sys:String>
+    <sys:String x:Key="Enrich.WhyChanged">موقوف: المستند بيغيّر قيمة بنكية محفوظة - قرر في فورم المورد</sys:String>
+    <sys:String x:Key="Enrich.WhyAdded">موقوف: المستند بيضيف سطور بنكية للحساب المحفوظ - راجعها في فورم المورد</sys:String>
+    <sys:String x:Key="Enrich.FormChanged">المستند بيغيّر في البيانات البنكية المحفوظة {0}: نسخته هي "Banking Details {0} UPDATED" تحتها على طول (الحروف المتغيرة بالأخضر). احتفظ بواحدة (أيقونة السلة) أو بالاتنين واعمل Save. لو عملت Save والاتنين موجودين هيسألك تحتفظ بأنهي.</sys:String>
+    <sys:String x:Key="Enrich.FormAdded">المستند بيضيف سطور جديدة للبيانات البنكية المحفوظة {0} (بالأخضر). Save بيحفظها، وCancel مش بيغيّر حاجة. القلم عشان تعدّل النص.</sys:String>
+    <sys:String x:Key="Enrich.NoFreeAccount">المستند بيغيّر قيمة بنكية محفوظة، بس المورد مفيهوش عمود Banking Details فاضي للنسخة المحدثة.</sys:String>
+    <sys:String x:Key="Enrich.KeepAsk">البيانات البنكية {0} والبيانات البنكية {0} UPDATED موجودين الاتنين.&#10;&#10;Yes: احتفظ بـ UPDATED بس (هتبقى البيانات البنكية {0})&#10;No: احتفظ بالمحفوظة بس&#10;Cancel: احتفظ بالاتنين (المحدثة كحساب لوحدها)</sys:String>
+    <sys:String x:Key="Enrich.EditTip">عدّل النص (العلامات الخضرا بتوضح اللي المستند بيضيفه أو بيغيّره)</sys:String>
 </ResourceDictionary>

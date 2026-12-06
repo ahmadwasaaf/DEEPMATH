@@ -13,7 +13,37 @@ public sealed partial class BankAccountViewModel : ObservableObject
     public int Number { get; }
     public string Header { get; }
     /// <summary>"Banking Details (full paragraph) 1" for the first account (display only; the sheet header has no number).</summary>
-    public string Caption => Number == 1 && SupplierBanks.ExtraNumber(Header) == 0 ? Header + " 1" : Header;
+    public string Caption => UpdatedCaption ?? (Number == 1 && SupplierBanks.ExtraNumber(Header) == 0 ? Header + " 1" : Header);
+
+    // ------------------------------------------------------------------ 0.38.0: a saved account and what a document changes in it
+    /// <summary>"Banking Details (full paragraph) N UPDATED": the document's version of saved account N (null otherwise).</summary>
+    public string? UpdatedCaption { get; private set; }
+    public bool IsUpdated => UpdatedCaption != null;
+
+    /// <summary>The text in pieces, the document's new / changed data marked (green until Save); null = plain.</summary>
+    [ObservableProperty] private IReadOnlyList<BatchStudio.Core.Analysis.TextSegment>? _marks;
+    /// <summary>The marked text is shown (read-only) instead of the box; Edit (or a click) opens the box.</summary>
+    [ObservableProperty] private bool _showMarks;
+    public bool ShowEditor => !IsCollapsed && !ShowMarks;
+    public bool ShowMarked => !IsCollapsed && ShowMarks;
+
+    internal void SetMarks(IReadOnlyList<BatchStudio.Core.Analysis.TextSegment> marks, string? updatedOf)
+    {
+        Marks = marks;
+        ShowMarks = marks.Any(m => m.Marked);
+        if (updatedOf != null)
+        {
+            UpdatedCaption = updatedOf + " UPDATED";
+            OnPropertyChanged(nameof(Caption));
+            OnPropertyChanged(nameof(IsUpdated));
+        }
+    }
+
+    partial void OnShowMarksChanged(bool value) { OnPropertyChanged(nameof(ShowEditor)); OnPropertyChanged(nameof(ShowMarked)); }
+    partial void OnIsCollapsedChanged(bool value) { OnPropertyChanged(nameof(ShowEditor)); OnPropertyChanged(nameof(ShowMarked)); }
+
+    [RelayCommand]
+    private void EditMarked() => ShowMarks = false;
     public bool IsFirst => Number == _group.FirstNumber;
 
     public BankAccountViewModel(BankGroupViewModel group, int number, string header)

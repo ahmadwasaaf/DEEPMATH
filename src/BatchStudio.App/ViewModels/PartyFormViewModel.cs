@@ -202,6 +202,91 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         return added.Number;
     }
 
+    // ------------------------------------------------------------------ 0.38.0: what a document changes in a saved account
+    /// <summary>(saved account N and its header, the "N UPDATED" account and its header) while the form is open.</summary>
+    private (int Saved, string SavedHeader, int Updated, string UpdatedHeader)? _updatedPair;
+    /// <summary>After Save: the account the document's invoice uses (the kept one); null = unchanged.</summary>
+    public int? ResolvedAccount { get; private set; }
+
+    /// <summary>
+    /// A changed value of saved account N: the document's version as "Banking Details N UPDATED" right under it (its new /
+    /// changed characters green). Save with both kept asks which to keep; the kept one is account N.
+    /// </summary>
+    public int? AddUpdatedAccount(int savedNumber, string merged, IReadOnlyList<BatchStudio.Core.Analysis.TextSegment> marks)
+    {
+        if (Fields.OfType<BankGroupViewModel>().FirstOrDefault() is not { } banks) return null;
+        var saved = banks.Accounts.FirstOrDefault(a => a.Number == savedNumber);
+        if (saved == null) return null;
+        int before = banks.Accounts.Count;
+        banks.AddCommand.Execute(null);
+        if (banks.Accounts.Count == before) return null;          // no free account column
+        var added = banks.Accounts[^1];
+        added.Value = merged;
+        added.SetMarks(marks, saved.Caption);
+        // right under the saved account
+        int at = banks.Accounts.IndexOf(saved) + 1;
+        if (banks.Accounts.IndexOf(added) != at) banks.Accounts.Move(banks.Accounts.IndexOf(added), at);
+        foreach (var a in banks.Accounts) a.IsCollapsed = !(a == saved || a == added);
+        _updatedPair = (savedNumber, saved.Header, added.Number, added.Header);
+        ResolvedAccount = savedNumber;
+        return added.Number;
+    }
+
+    /// <summary>New lines of saved account N (nothing changed in it): the account shows them green; Save writes them.</summary>
+    public bool MarkAccount(int number, string merged, IReadOnlyList<BatchStudio.Core.Analysis.TextSegment> marks)
+    {
+        if (Fields.OfType<BankGroupViewModel>().FirstOrDefault() is not { } banks) return false;
+        var acc = banks.Accounts.FirstOrDefault(a => a.Number == number);
+        if (acc == null) return false;
+        acc.Value = merged;
+        acc.SetMarks(marks, null);
+        foreach (var a in banks.Accounts) a.IsCollapsed = a != acc;
+        ResolvedAccount = number;
+        return true;
+    }
+
+    /// <summary>Save with saved account N and "N UPDATED": which one stays (Yes: the updated, No: the saved, Cancel: both).</summary>
+    private void ResolveUpdated()
+    {
+        if (_updatedPair is not { } p) return;
+        string Val(string h) => _bankValues.TryGetValue(h, out var v) ? v.Trim() : "";
+        bool hasSaved = Val(p.SavedHeader).Length > 0, hasUpd = Val(p.UpdatedHeader).Length > 0;
+        void Default(int from, int to)
+        {
+            if (_bankValues.TryGetValue(SupplierBanks.DefaultHeader, out var d) && d.Trim() == from.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                _bankValues[SupplierBanks.DefaultHeader] = to <= 1 ? "" : to.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (hasSaved && hasUpd)
+        {
+            switch (Dialogs.Ask(Loc.F("Enrich.KeepAsk", p.Saved)))
+            {
+                case true:      // the document's version replaces the saved one (same number)
+                    _bankValues[p.SavedHeader] = Val(p.UpdatedHeader);
+                    _bankValues[p.UpdatedHeader] = "";
+                    Default(p.Updated, p.Saved);
+                    ResolvedAccount = p.Saved;
+                    break;
+                case false:     // the saved one stays as it was
+                    _bankValues[p.UpdatedHeader] = "";
+                    Default(p.Updated, p.Saved);
+                    ResolvedAccount = p.Saved;
+                    break;
+                default:        // both kept: the updated one is its own account
+                    ResolvedAccount = p.Updated;
+                    break;
+            }
+        }
+        else if (hasUpd)        // the saved account was deleted: the updated one takes its number
+        {
+            _bankValues[p.SavedHeader] = Val(p.UpdatedHeader);
+            _bankValues[p.UpdatedHeader] = "";
+            Default(p.Updated, p.Saved);
+            ResolvedAccount = p.Saved;
+        }
+        else ResolvedAccount = hasSaved ? p.Saved : null;
+        _updatedPair = null;
+    }
+
     /// <summary>
     /// Opens the form filled with a new supplier's values (header → value, from the document) that are not saved yet:
     /// Save hands them to <paramref name="save"/> (an error text keeps the form open).
@@ -369,6 +454,8 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     public bool OpenExisting(bool isClients, string id)
     {
         _draftSave = null;
+        _updatedPair = null;
+        ResolvedAccount = null;
         IsClients = isClients;
         var page = Page;
         if (page == null || page.RecordValues(id) is not { } values) return false;
@@ -435,6 +522,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
 
     private async Task SaveExistingAsync(DataSetViewModel page)
     {
+        ResolveUpdated();
         var values = (string[])_original.Clone();
         foreach (var f in Fields.OfType<NewFieldViewModel>()) if (f.Index < values.Length) values[f.Index] = Clean(f.Value);
         // bank accounts: new columns (a second account ...) are added to the sheet
@@ -460,6 +548,14 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             .Where(p => !string.Equals(p.Id, _editId, StringComparison.OrdinalIgnoreCase));
         if (others.Any(p => string.Equals(p.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)) || page.SameNameId(name, _editId) != null)
         { NameTaken(page, name, _editId); return; }
+
+        // 0.38.0: every change of a saved supplier is logged with its old text
+        if (!IsClients && main.Root is { } root)
+            for (int c = 1; c < values.Length && c < headers.Count; c++)
+            {
+                var old = c < _original.Length ? _original[c] ?? "" : "";
+                if (Clean(old) != Clean(values[c])) SupplierChangeLog.Write(root, _editId!, name, headers[c], old, values[c], "form");
+            }
 
         IsBusy = true;
         try
@@ -492,6 +588,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         Error = "";
         ExistingId = "";
         _draftSave = null;
+        _updatedPair = null;
         SetReviewHeader("", "", "", null, null, null, false);
     }
 

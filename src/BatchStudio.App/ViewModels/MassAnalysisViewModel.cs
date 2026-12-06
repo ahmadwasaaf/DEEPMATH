@@ -55,9 +55,12 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>The engine's remarks that keep this row unticked (what is exempt for a known account with the same SWIFT left out).</summary>
     public IEnumerable<string> HoldingNotes => Result.Notes.Where(n => NeedsCheckNotes.Contains(n)
                                                      && !(Match.SwiftConfirmed && n is "swift_check" or "swift_corrected" or "v16_filled")
+                                                     && !(IntermediaryConfirmed && n == "intermediary_swift_known")   // 0.38.0: the saved intermediary SWIFT
                                                      && !(n == "ocr_cleaned" && OcrCleanSafe))
                                      .Concat(Result.Notes.Where(n => n == "bank_name_from_saved" && Match.Status != AnalysisStatus.Matched)) // 0.34.0: a new supplier / account whose bank name is not in the document
-                                     .Concat(Review?.HoldsBank == true ? new[] { "claude_review" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
+                                     .Concat(Review?.HoldsBank == true ? new[] { "claude_review" } : Array.Empty<string>())
+                                     .Concat(BankCompare is { HasChanged: true } ? new[] { "bank_changed" }
+                                           : BankCompare is { HasAdded: true } ? new[] { "bank_lines_new" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
 
     /// <summary>
     /// 0.33.0 smart protection: a photo cleaned only where the payment is not routed (branch / bank code, bank address,
@@ -134,6 +137,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         if (Match.Note is "Analysis.NoteAccountMisread" or "Analysis.NoteSavedTypo") Match.Note = "";
         Result.Notes.Remove("account_misread");
         Result.Notes.Remove("account_near_saved");          // decided in the form (replaced, kept both, or removed)
+        BankCompare = null;                                 // 0.38.0: the account's new / changed data decided in the form
         Match.SwiftConfirmed = true;
         SupplierName = supplier.Name;
         OnPropertyChanged(nameof(State));
@@ -233,7 +237,29 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>A new supplier checked in the Review form (written by Approve all); null = what the engine read.</summary>
     public ReviewDraft? Draft { get; set; }
 
-    // ------------------------------------------------------------------ 0.37.0: Claude's review
+    // ------------------------------------------------------------------ 0.38.0: the document against the saved supplier
+    /// <summary>Known supplier and account: what the document adds to / changes in saved account <see cref="CompareBank"/>.</summary>
+    public BankComparison? BankCompare { get; private set; }
+    public int? CompareBank { get; private set; }
+    public string SavedBankText { get; private set; } = "";
+    /// <summary>The corrected intermediary SWIFT is the one saved with this account (as the beneficiary SWIFT is exempt).</summary>
+    public bool IntermediaryConfirmed { get; private set; }
+    /// <summary>Empty fields of the saved supplier the document fills (address, Chinese name, contact, activities): added by Approve all.</summary>
+    public List<(string Header, string Value)> InfoToAdd { get; private set; } = [];
+
+    internal void SetEnrichment(BankComparison? cmp, int? bank, string savedText, bool intermediaryOk, List<(string, string)> info)
+    {
+        BankCompare = cmp is { Any: true } ? cmp : null;
+        CompareBank = bank;
+        SavedBankText = savedText;
+        IntermediaryConfirmed = intermediaryOk;
+        InfoToAdd = info;
+        if (SwiftNeedsCheck && Include) SetInclude(false);
+        OnPropertyChanged(nameof(SwiftNeedsCheck));
+        Changed();
+    }
+
+    // ------------------------------------------------------------------ 0.37.0: Claude's review of the document
     /// <summary>Claude's review of the document (null: not reviewed).</summary>
     [ObservableProperty] private ReviewResult? _review;
     [ObservableProperty] private bool _reviewing;
@@ -278,6 +304,11 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             return list.Distinct().ToList();
         }
         if (Match.Note.Length > 0 && !(Match.Note == "Analysis.NoteNoAmount" && Amount != null)) list.Add(Loc.T(Match.Note));
+        // 0.38.0: the document against the saved supplier
+        if (BankCompare is { HasChanged: true } bc) list.Add(Loc.F("Enrich.RowChanged", CompareBank ?? 1, string.Join(", ", bc.Changed.Select(c => c.Document.Label))));
+        else if (BankCompare is { HasAdded: true } ba) list.Add(Loc.F("Enrich.RowAdded", CompareBank ?? 1, string.Join(", ", ba.Added.Select(a => a.Label))));
+        if (InfoToAdd.Count > 0) list.Add(Loc.F("Enrich.RowInfo", string.Join(", ", InfoToAdd.Select(x => x.Header))));
+        if (IntermediaryConfirmed && Result.Notes.Contains("intermediary_swift_known")) list.Add(Loc.T("Enrich.IntermediarySaved"));
         if (Match.SwiftConfirmed && Result.Notes.Any(n => n is "swift_check" or "swift_corrected")) list.Add(Loc.T("Analysis.SwiftConfirmed"));
         if (OcrCleanSafe && Result.Notes.Contains("ocr_cleaned")) list.Add(Loc.T("Analysis.OcrSafeTicked"));
         // a blocked document: what it names, not verified (copied by the user once confirmed with the supplier)
@@ -383,6 +414,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             if (SupplierName.Trim().Length == 0) return Loc.T("Analysis.WhyNoName");
             var hold = HoldingNotes.ToList();
             if (hold.Count == 1 && hold[0] == "claude_review") return Loc.T("Claude.WhyHeld");
+            if (hold.Count == 1 && hold[0] == "bank_changed") return Loc.T("Enrich.WhyChanged");
+            if (hold.Count == 1 && hold[0] == "bank_lines_new") return Loc.T("Enrich.WhyAdded");
             if (hold.Count > 0) return Loc.F("Analysis.WhyNotes", string.Join(", ", hold));
             return _byHand ? Loc.T("Analysis.WhyByHand") : Loc.T("Analysis.WhyUnknown");
         }
@@ -477,7 +510,25 @@ public sealed partial class MassInvoiceViewModel
         {
             if (!form.OpenExisting(false, item.Match.Supplier!.Id)) return;
             _reviewAccount = null;
-            if (item.Match.Status == AnalysisStatus.NewAccount && item.Result.Bank.Trim().Length > 0)
+            if (item.Match.Status == AnalysisStatus.Matched && item.BankCompare is { } cmp && item.CompareBank is int nb)
+            {
+                // 0.38.0: the saved account with the document's new lines in green, or "N UPDATED" under it when a value changed
+                var merged = SupplierEnrichment.Merge(item.SavedBankText, cmp);
+                var marks = SupplierEnrichment.Mark(item.SavedBankText, merged);
+                form.SetReviewHeader(item.FileName, "", "", async () => await ExportTextAsync([item]) ?? "",
+                    () => Loc.F("Analysis.Packaged", PackageFile(item)), Open, item.MovedTo != null);
+                if (cmp.HasChanged)
+                {
+                    _reviewAccount = form.AddUpdatedAccount(nb, merged, marks);
+                    form.Info = _reviewAccount != null ? Loc.F("Enrich.FormChanged", nb) : Loc.T("Enrich.NoFreeAccount");
+                }
+                else if (form.MarkAccount(nb, merged, marks))
+                {
+                    _reviewAccount = nb;
+                    form.Info = Loc.F("Enrich.FormAdded", nb);
+                }
+            }
+            else if (item.Match.Status == AnalysisStatus.NewAccount && item.Result.Bank.Trim().Length > 0)
             {
                 // the document's new account: shown as the next "Banking Details N", selected, to check before Save
                 _reviewAccount = form.AddReviewAccount(item.Result.Bank);
@@ -590,6 +641,13 @@ public sealed partial class MassInvoiceViewModel
             if (added is int n && item.Match.Status == AnalysisStatus.NewAccount
                 && _parties.FirstOrDefault(p => string.Equals(p.Id, sup.Id, StringComparison.OrdinalIgnoreCase)) is { } saved)
                 item.UseSavedAccount(saved, saved.Banks.Any(b => b.Number == n && b.Text.Trim().Length > 0) ? n : null);
+            // 0.38.0: the saved account's new / changed data decided (kept, replaced, or both): the invoice uses the kept account
+            else if (added != null && item.BankCompare != null
+                && _parties.FirstOrDefault(p => string.Equals(p.Id, sup.Id, StringComparison.OrdinalIgnoreCase)) is { } saved2)
+            {
+                int? keep = ReviewForm.ResolvedAccount;
+                item.UseSavedAccount(saved2, keep is int k && saved2.Banks.Any(b => b.Number == k && b.Text.Trim().Length > 0) ? k : item.CompareBank);
+            }
         }
     }
 
@@ -741,6 +799,47 @@ public sealed partial class MassInvoiceViewModel
     [RelayCommand]
     private void CancelAnalysis() => _analysisCts?.Cancel();
 
+    // ------------------------------------------------------------------ 0.38.0: a document of a known supplier against its saved data
+    /// <summary>Headers of the plain details a document may add to a known supplier, only where the saved field is empty.</summary>
+    private static readonly Regex InfoHeader = new(@"(?i)address|chinese|native|local\s*name|contact|phone|\btel\b|e-?mail|activit");
+
+    /// <summary>
+    /// Known supplier and account: the document's bank lines against the saved account (new lines / changed values hold
+    /// the row for the form), the intermediary SWIFT against the saved one, and the empty plain fields it can fill.
+    /// </summary>
+    private void PrepareEnrichment(AnalysisItemViewModel it)
+    {
+        try
+        {
+            if (it.HasConflict || it.Match.Status != AnalysisStatus.Matched || it.Match.Supplier is not { Id.Length: > 0 } sup) return;
+            var page = Main.DataPages.FirstOrDefault(p => p.Session.Definition.Key == "suppliers");
+            if (page?.RecordValues(sup.Id) is not { } values) return;
+            var headers = page.Headers;
+            var accounts = SupplierBanks.Accounts(headers, values).Where(b => b.Text.Trim().Length > 0).ToList();
+            var acc = it.Match.BankNumber is int bn ? accounts.FirstOrDefault(a => a.Number == bn)
+                : accounts.FirstOrDefault(a => it.Result.AccountIds.Any(x => AnalysisMatcher.AccountIdsIn(a.Text).Any(k => AnalysisMatcher.SameAccount(x, k))))
+                  ?? accounts.FirstOrDefault();
+            var record = string.Join("\n", values.Where((v, i) => i < headers.Count && !SupplierBanks.IsBankHeader(headers, i)));
+            BankComparison? cmp = null;
+            bool interOk = false;
+            if (acc != null && it.Result.Bank.Trim().Length > 0)
+            {
+                cmp = SupplierEnrichment.Compare(acc.Text, it.Result.Bank, record);
+                var savedInter = SupplierEnrichment.IntermediarySwift(acc.Text);
+                var docInter = SupplierEnrichment.IntermediarySwift(it.Result.Bank);
+                interOk = savedInter != null && docInter != null && savedInter[..8] == docInter[..8];
+            }
+            // plain details for the empty fields
+            var info = new List<(string, string)>();
+            var fresh = AnalysisRecords.NewSupplier(headers, "", it.Result, sup.Name, null, null);
+            for (int c = 1; c < headers.Count && c < values.Length && c < fresh.Length; c++)
+                if (!SupplierBanks.IsBankHeader(headers, c) && InfoHeader.IsMatch(headers[c]) && values[c].Trim().Length == 0 && fresh[c].Trim().Length > 0)
+                    info.Add((headers[c], fresh[c].Trim()));
+            it.SetEnrichment(cmp, acc?.Number, acc?.Text ?? "", interOk, info);
+        }
+        catch { }
+    }
+
     // ------------------------------------------------------------------ 0.37.0: Claude's review after the engine
     private CancellationTokenSource? _claudeCts;
     /// <summary>"Claude is reviewing 2 / 5 ..." under the review summary.</summary>
@@ -814,6 +913,7 @@ public sealed partial class MassInvoiceViewModel
         ReviewItems.Clear();
         int no = 1;
         foreach (var m in matches) ReviewItems.Add(new AnalysisItemViewModel(this, m, no++));
+        foreach (var it in ReviewItems) PrepareEnrichment(it);
         ReviewError = "";
         RecountReview();
         ReviewHidden = false;
@@ -979,6 +1079,23 @@ public sealed partial class MassInvoiceViewModel
                 return addedAccounts[(id, key)] = n;
             }
 
+            // 0.38.0: a known supplier's empty plain fields (address, Chinese name, contact, activities) from its document;
+            // a saved value is never replaced, and every addition is logged
+            void FillEmpty(string id, string name, AnalysisItemViewModel i)
+            {
+                if (i.InfoToAdd.Count == 0 || page.RecordValues(id) is not { } values) return;
+                bool changed = false;
+                foreach (var (h, v) in i.InfoToAdd)
+                {
+                    int col = page.Headers.FindIndex(x => string.Equals(x, h, StringComparison.OrdinalIgnoreCase));
+                    if (col < 0 || col >= values.Length || values[col].Trim().Length > 0) continue;
+                    values[col] = v;
+                    changed = true;
+                    if (Main.Root is { } root) SupplierChangeLog.Write(root, id, name, h, "", v, "Approve all - " + i.FileName);
+                }
+                if (changed) page.UpdateRecord(id, values);
+            }
+
             (string Id, string Name)? Create(AnalysisItemViewModel i)
             {
                 var name = i.SupplierName.Trim();
@@ -1015,6 +1132,7 @@ public sealed partial class MassInvoiceViewModel
                 {
                     case AnalysisStatus.Matched:
                         target[i] = (m.Supplier!.Name, m.Supplier.Id, m.BankNumber);
+                        FillEmpty(m.Supplier.Id, m.Supplier.Name, i);
                         break;
                     case AnalysisStatus.NewAccount:
                         target[i] = (m.Supplier!.Name, m.Supplier.Id, AddAccount(m.Supplier.Id, i));

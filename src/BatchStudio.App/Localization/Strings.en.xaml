@@ -841,4 +841,16 @@
     <sys:String x:Key="Claude.Found">Claude Code found: {0}</sys:String>
     <sys:String x:Key="Claude.SetToggle">Claude reviews new suppliers and documents with remarks</sys:String>
     <sys:String x:Key="Claude.SetHint">After the engine, Claude (Claude Code on this computer, your Claude subscription) reads the document again and shows in green what differs. Nothing is changed by itself; banking differences keep the row unticked.</sys:String>
+    <!-- 0.38.0: saved suppliers against their documents -->
+    <sys:String x:Key="Enrich.RowChanged">The document changes saved Banking Details {0} ({1}) - compare and decide in the supplier form</sys:String>
+    <sys:String x:Key="Enrich.RowAdded">The document adds to saved Banking Details {0}: {1} - shown green in the supplier form</sys:String>
+    <sys:String x:Key="Enrich.RowInfo">Empty saved fields filled from the document on Approve all: {0}</sys:String>
+    <sys:String x:Key="Enrich.IntermediarySaved">The corrected intermediary SWIFT is the one saved with this account</sys:String>
+    <sys:String x:Key="Enrich.WhyChanged">held: the document changes a saved bank value - decide in the supplier form</sys:String>
+    <sys:String x:Key="Enrich.WhyAdded">held: the document adds bank lines to the saved account - check them in the supplier form</sys:String>
+    <sys:String x:Key="Enrich.FormChanged">The document changes saved Banking Details {0}: its version is "Banking Details {0} UPDATED" right under it (changed characters in green). Keep one (bin icon) or both, then Save. Save with both asks which to keep.</sys:String>
+    <sys:String x:Key="Enrich.FormAdded">The document adds new lines to saved Banking Details {0} (green). Save keeps them; Cancel changes nothing. Edit (pencil) to change the text.</sys:String>
+    <sys:String x:Key="Enrich.NoFreeAccount">The document changes a saved bank value, but the supplier has no free Banking Details column for the updated version.</sys:String>
+    <sys:String x:Key="Enrich.KeepAsk">Banking Details {0} and Banking Details {0} UPDATED are both kept.&#10;&#10;Yes: keep the UPDATED one only (it becomes Banking Details {0})&#10;No: keep the saved one only&#10;Cancel: keep both (the updated one as its own account)</sys:String>
+    <sys:String x:Key="Enrich.EditTip">Edit the text (the green marks show what the document adds or changes)</sys:String>
 </ResourceDictionary>
