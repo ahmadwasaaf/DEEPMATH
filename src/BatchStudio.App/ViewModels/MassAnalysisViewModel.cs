@@ -599,7 +599,7 @@ public sealed partial class MassInvoiceViewModel
         }
         else
         {
-            var values = target.Draft?.Values ?? DocumentValues(target);
+            var values = new Dictionary<string, string>(target.Draft?.Values ?? DocumentValues(target), StringComparer.OrdinalIgnoreCase);
             // 0.40.0: a new supplier opens as Claude approves it (document corrections, details found online), changes green
             List<string> claudeHeaders = [];
             IReadOnlyList<TextSegment>? bankMarks = null;
