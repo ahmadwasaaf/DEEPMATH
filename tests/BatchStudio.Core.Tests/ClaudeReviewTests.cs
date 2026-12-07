@@ -116,4 +116,32 @@ public class ClaudeReviewTests
         Assert.Equal(3, rv.Findings.Count);
         Assert.False(rv.HoldsBank);
     }
+
+    [Fact]
+    public void Registry_name_category_summary_first_and_account_without_spaces()
+    {
+        var r = new AnalysisResult
+        {
+            CompanyName = "DEMO XIN TRADING CO LIMITED",
+            Bank = "Beneficiary Name: DEMO XIN TRADING CO LIMITED\nAccount Number: NRA3308 0020 20100007 2275\nIntermediary Bank: DEMO BANK N.A., NEW YORK\nIntermediary SWIFT (11 Characters): DEMOUS33XXX",
+            Activity = "Trading (from the document)",
+        };
+        var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["
+            + "{\"field\":\"bank_details.Account Number\",\"engine\":\"NRA3308 0020 20100007 2275\",\"document\":\"NRA3308 0020 2010 0007 2275\",\"kind\":\"wrong\",\"confidence\":\"high\"},"
+            + "{\"field\":\"bank_details.Intermediary SWIFT (11 Characters)\",\"engine\":\"DEMOUS33XXX\",\"document\":\"DEMOUS33XX\",\"kind\":\"wrong\",\"confidence\":\"high\",\"note\":\"invalid in the document (10 characters)\"}],"
+            + "\"research\":[{\"field\":\"contact\",\"value\":\"Tel 000\",\"source\":\"online\"},"
+            + "{\"field\":\"native_name\",\"value\":\"示範貿易有限公司\",\"source\":\"registry\",\"url\":\"https://www.cr.gov.hk\",\"note\":\"a directory writes 示範亞貿易有限公司\"},"
+            + "{\"field\":\"activities\",\"value\":\"شركة تجارية خاصة.\",\"source\":\"online\"},"
+            + "{\"field\":\"category\",\"value\":\"General Trading - Import & Export | تجارة عامة\",\"source\":\"online\"}]}");
+        var f = ClaudeFinal.From(r, rv);
+        Assert.Contains("Account Number: NRA33080020201000072275", f.Bank);   // no spaces, every character kept
+        Assert.Contains("DEMOUS33XXX", f.Bank);                                // the document's invalid SWIFT is not copied
+        Assert.Equal("示範貿易有限公司", f.LocalName);
+        Assert.Equal("registry", f.NativeSource);
+        Assert.Equal("a directory writes 示範亞貿易有限公司", rv.Research.First(x => x.Field == "native_name").Note);
+        Assert.Equal("شركة تجارية خاصة.\nTrading (from the document)\nTel 000", f.Activity);   // summary first, contact last
+        Assert.StartsWith("General Trading", f.Category);
+        Assert.Contains("Categories:", ClaudeReview.ResearchPrompt("document.jpeg", ["Agriculture & Irrigation | الزراعة والري"]));
+        Assert.Contains("- Agriculture & Irrigation | الزراعة والري", ClaudeReview.ResearchPrompt("document.jpeg", ["Agriculture & Irrigation | الزراعة والري"]));
+    }
 }

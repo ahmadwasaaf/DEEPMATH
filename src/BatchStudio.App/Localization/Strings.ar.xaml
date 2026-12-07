@@ -878,4 +878,13 @@
     <sys:String x:Key="Claude.ExportTip">البيانات اللي Claude اعتمدها في الآخر، كملف "Claude &lt;file&gt;.txt" على سطح المكتب (قارنه بتصدير المحرك بالسهم)</sys:String>
     <sys:String x:Key="Claude.ExportSaved">اتحفظ على سطح المكتب: {0}</sys:String>
     <sys:String x:Key="Analysis.Conflict.account_lookalike">حساب معمول شبه حساب محفوظ للمورد ده - احتمال احتيال: اتأكد من المورد بالتليفون على رقمه المعروف</sys:String>
+    <!-- 0.41.0 -->
+    <sys:String x:Key="Analysis.ConflictShort.account_lookalike">احتمال احتيال</sys:String>
+    <sys:String x:Key="Analysis.LookalikeInForm">حساب المستند اتضاف كـ Banking Details {0} (بالأحمر الخفيف) لأنه شبه حساب محفوظ للمورد ده. صدّر الحسابين PDF (أيقونة PDF) وابعتهم للمورد يأكّد بالتليفون. Cancel مش بيضيف حاجة، وSave والحساب موجود = اتأكد، ولو مش حساب المورد امسحه واعمل Save.</sys:String>
+    <sys:String x:Key="Claude.NativeRegistry">الاسم المسجّل (سجل رسمي)</sys:String>
+    <sys:String x:Key="Claude.NativeOnline">من النت</sys:String>
+    <sys:String x:Key="Claude.NativeSuggested">ترجمة مقترحة - غير موثّقة</sys:String>
+    <sys:String x:Key="Claude.NativeNotFound">مالقاهوش أونلاين</sys:String>
+    <sys:String x:Key="Claude.NativeDocument">من المستند</sys:String>
+    <sys:String x:Key="Claude.CategoryChosen">اختيار Claude</sys:String>
 </ResourceDictionary>

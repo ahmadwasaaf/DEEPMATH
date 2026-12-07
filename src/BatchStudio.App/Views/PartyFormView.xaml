@@ -42,7 +42,22 @@
                                 </DataTemplate>
         <DataTemplate x:Key="PartyFieldTemplate" DataType="{x:Type vm:NewFieldViewModel}">
             <StackPanel Margin="0,0,6,12">
-                <TextBlock FontSize="12" Margin="0,0,0,4">
+                <DockPanel Margin="0,0,0,4">
+                <!-- 0.41.0: where Claude's value comes from (a suggested translation in orange) -->
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold" Margin="8,0,0,0"
+                           Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding BadgeWarn}" Value="True">
+                                    <Setter Property="Foreground" Value="#F0A030" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock FontSize="12">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
                             <Setter Property="Text" Value="{Binding Caption}" />
@@ -56,8 +71,9 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+                </DockPanel>
                 <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" Padding="11,9,11,9"
-                         AcceptsReturn="{Binding IsLong}" MaxHeight="220"
+                         AcceptsReturn="{Binding IsLong}" MaxHeight="220" FlowDirection="{Binding Direction}"
                          VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                          Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}">
                     <TextBox.Style>

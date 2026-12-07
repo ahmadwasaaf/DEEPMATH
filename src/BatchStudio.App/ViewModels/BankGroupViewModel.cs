@@ -24,6 +24,8 @@ public sealed partial class BankAccountViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<BatchStudio.Core.Analysis.TextSegment>? _marks;
     /// <summary>The marked text is shown (read-only) instead of the box; Edit (or a click) opens the box.</summary>
     [ObservableProperty] private bool _showMarks;
+    /// <summary>0.41.0: an account made to look like a saved one (light red until the supplier confirms it).</summary>
+    [ObservableProperty] private bool _isDanger;
     public bool ShowEditor => !IsCollapsed && !ShowMarks;
     public bool ShowMarked => !IsCollapsed && ShowMarks;
 

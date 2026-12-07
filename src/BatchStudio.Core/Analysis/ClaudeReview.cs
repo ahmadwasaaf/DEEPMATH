@@ -38,6 +38,10 @@ public sealed class ReviewResult
 public sealed record ResearchItem(string Field, string Value, string Source, string Url)
 {
     public bool IsSuggestion => Source == "suggested_translation";
+    /// <summary>0.41.0: found in an official company registry.</summary>
+    public bool IsRegistry => Source == "registry";
+    /// <summary>0.41.0: e.g. "another directory writes 辛亞茲貿易有限公司".</summary>
+    public string Note { get; init; } = "";
 }
 
 /// <summary>
@@ -50,21 +54,37 @@ public static class ClaudeReview
     /// <summary>Files Claude reads as they are; Word / Excel / text documents go as plain text.</summary>
     public static readonly HashSet<string> DirectTypes = new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp" };
 
-    /// <summary>0.39.0: a new supplier: the review plus online research for the details the document does not give.</summary>
-    public static string ResearchPrompt(string documentFile) => Prompt(documentFile).TrimEnd() + "\n\n" + """
+    /// <summary>
+    /// 0.39.0 / 0.41.0: a new supplier: the review plus online research for the details the document does not give, the
+    /// registered name looked for in official registries first, and a category from the program's own list.
+    /// </summary>
+    public static string ResearchPrompt(string documentFile, IReadOnlyList<string>? categories = null) =>
+        Prompt(documentFile).TrimEnd() + "\n\n" + """
         8. This supplier is NEW. After the review, research the company online (WebSearch / WebFetch) to complete
-           the details the document does not give:
-           - native_name : its registered name in its own language (Chinese, Hindi, Arabic ...). If it cannot be
-                           found online, give your closest translation with source "suggested_translation".
+           the details the document does not give. Search in this order:
+             a) official company registries: Hong Kong Companies Registry (cr.gov.hk, ICRIS / e-Search lists of new
+                companies), China's National Enterprise Credit Information system, other countries' registries;
+             b) company directories (Hong Kong company directories, Qichacha / Tianyancha, OpenCorporates ...);
+             c) the company's own website (its Chinese / local-language page) and its Alibaba / Made-in-China store.
+           Fields:
+           - native_name : its REGISTERED name in its own language. Hong Kong companies use traditional Chinese
+                           characters (貿易有限公司). Give the source: "registry" (an official registry), "online" (a
+                           directory / its website). When sources disagree, give the registry's and name the other in
+                           "note". Only when nothing is found, give your closest translation with source
+                           "suggested_translation".
            - address     : the company's address, ONLY when the document gives none.
            - activities  : a short paragraph IN ARABIC (Modern Standard Arabic, 3 to 5 sentences) on what the company
                            does: its products, where it is, when it was founded, its website - only facts you found.
+                           When no activity is found, write it from the registry facts (company type, place and date
+                           of incorporation, registration number, status) and say its products are not known.
            - contact     : phone numbers / e-mail / website found online.
+           - category    : the closest category from the list below, copied exactly; when the products are not known,
+                           the general trading one.
            Never use online information for the banking details: they come from the document only.
            Make sure the company you found is the same one (name, city, products). If unsure, leave it out.
            Add to the same JSON object:
-           "research":[{"field":"native_name|address|activities|contact","value":"...","source":"online|suggested_translation","url":"page used"}]
-        """;
+           "research":[{"field":"native_name|address|activities|contact|category","value":"...","source":"registry|online|suggested_translation","url":"page used","note":"..."}]
+        """ + (categories is { Count: > 0 } ? "\n           Categories:\n" + string.Join("\n", categories.Select(c => "             - " + c)) + "\n" : "");
 
     public static string Prompt(string documentFile) => $$"""
         You are the reviewer for DEEPMATH, a program that extracts a supplier's company and banking details from a document.
@@ -87,6 +107,11 @@ public static class ClaudeReview
         5. confidence: "high" only when the text is clearly legible; otherwise "medium" or "low".
         6. Do not report differences of letter case or spacing only.
         6b. Do not check business_category or activity (they are inferred on purpose).
+        6d. Copy a value without the field's description around it (e.g. a trailing "...支行地址" = "address of the
+            branch", "(美元)" after USD): the currency as its code (USD).
+        6e. A SWIFT/BIC is 8 or 11 characters. If the document itself writes an invalid one (10 characters ...), report
+            it with kind "wrong", the document's text, and note "invalid in the document" - do not ask the engine to
+            copy it.
         6c. A one-time payment instruction (an invoice / contract / order number to quote, "payment for ...") is not a
             standing detail of the supplier: do not report it as missing.
         7. "field": the engine's field name, or for bank_details the line's label as "bank_details.<label>".
@@ -144,9 +169,10 @@ public static class ClaudeReview
                 {
                     string S(string k) => f[k]?.ToString().Trim() ?? "";
                     var field = S("field").ToLowerInvariant();
-                    if (field is not ("native_name" or "address" or "activities" or "contact") || S("value").Length == 0) continue;
+                    if (field is not ("native_name" or "address" or "activities" or "contact" or "category") || S("value").Length == 0) continue;
                     if (IsBankField(field)) continue;
-                    research.Add(new ResearchItem(field, S("value"), S("source") == "suggested_translation" ? "suggested_translation" : "online", S("url")));
+                    var src = S("source").ToLowerInvariant() switch { "suggested_translation" => "suggested_translation", "registry" => "registry", _ => "online" };
+                    research.Add(new ResearchItem(field, S("value"), src, S("url")) { Note = S("note") });
                 }
             return new ReviewResult
             {
@@ -197,12 +223,17 @@ public sealed class ClaudeFinal
     public string Contact { get; set; } = "";
     public string Activity { get; set; } = "";
     public string Bank { get; set; } = "";
+    /// <summary>0.41.0: the category Claude chose from the program's list ("" = none).</summary>
+    public string Category { get; set; } = "";
+    /// <summary>0.41.0: where the native name comes from: document / registry / online / suggested_translation / not_found.</summary>
+    public string NativeSource { get; set; } = "";
     /// <summary>What was changed, for the export ("Bank: Branch Code added (document)").</summary>
     public List<string> Applied { get; } = [];
 
     public static ClaudeFinal From(AnalysisResult r, ReviewResult rv, Func<ReviewFinding, bool>? skip = null)
     {
-        var f = new ClaudeFinal { LocalName = r.LocalName, Address = r.Address, Contact = r.Contact, Activity = r.Activity, Bank = r.Bank };
+        var f = new ClaudeFinal { LocalName = r.LocalName, Address = r.Address, Contact = r.Contact, Activity = r.Activity, Bank = r.Bank,
+                                  NativeSource = r.LocalName.Trim().Length > 0 ? "document" : "" };
         if (!rv.Ok) return f;
         foreach (var x in rv.Findings)
         {
@@ -220,27 +251,40 @@ public sealed class ClaudeFinal
             switch (field.ToLowerInvariant())
             {
                 case "company_address": f.Address = x.Document; break;
-                case "company_name_local": f.LocalName = x.Document; break;
+                case "company_name_local": f.LocalName = x.Document; f.NativeSource = "document"; break;
                 case "contact": f.Contact = x.Document; break;
                 default: continue;                                // the name / category / activities stay the engine's
             }
             f.Applied.Add($"{ClaudeReview.FieldLabel(x.Field)}: {x.Kind} (document)");
         }
-        // online, only into what is still empty; activities and contact go to Activities
+        // online, only into what is still empty; Activities: the (Arabic) summary first, the document's activity, then contact
+        var summary = new List<string>();
+        var contact = new List<string>();
         foreach (var x in rv.Research)
         {
             switch (x.Field)
             {
-                case "native_name" when f.LocalName.Trim().Length == 0: f.LocalName = x.Value; break;
+                case "native_name" when f.LocalName.Trim().Length == 0:
+                    f.LocalName = x.Value;
+                    f.NativeSource = x.Source;
+                    break;
                 case "address" when f.Address.Trim().Length == 0: f.Address = x.Value; break;
-                case "activities" or "contact" when !f.Activity.Contains(x.Value, StringComparison.OrdinalIgnoreCase):
-                    f.Activity = (f.Activity.Trim().Length == 0 ? "" : f.Activity.TrimEnd() + "\n") + x.Value; break;
+                case "activities" when !f.Activity.Contains(x.Value, StringComparison.OrdinalIgnoreCase): summary.Add(x.Value.Trim()); break;
+                case "contact" when !f.Activity.Contains(x.Value, StringComparison.OrdinalIgnoreCase): contact.Add(x.Value.Trim()); break;
+                case "category": f.Category = x.Value.Trim(); break;
                 default: continue;
             }
-            f.Applied.Add($"{x.Field}: {(x.IsSuggestion ? "suggested translation" : "online")}");
+            f.Applied.Add($"{x.Field}: {x.Source}");
         }
+        if (summary.Count + contact.Count > 0)
+            f.Activity = string.Join("\n", summary.Concat(f.Activity.Trim().Length > 0 ? new[] { f.Activity.Trim() } : Array.Empty<string>()).Concat(contact));
+        if (f.LocalName.Trim().Length == 0) f.NativeSource = "not_found";
         return f;
     }
+
+    /// <summary>0.41.0: an account number without spaces (all its letters and digits kept).</summary>
+    private static string Value(string key, string v) =>
+        key is "account" or "iban" ? Regex.Replace(v.Trim(), @"^([A-Za-z0-9]+(?:\s+(?=[A-Za-z]*\d)[A-Za-z0-9]+)+)", m => Regex.Replace(m.Value, @"\s+", "")) : v.Trim();
 
     /// <summary>A bank line of the paragraph: added (missing), its value replaced (wrong) or removed (junk).</summary>
     private static string BankLine(string bank, string label, ReviewFinding x)
@@ -255,12 +299,14 @@ public sealed class ClaudeFinal
             case "junk":
                 if (at >= 0) lines.RemoveAt(at);
                 break;
+            case "wrong" when at >= 0 && x.Note.Contains("invalid in the document", StringComparison.OrdinalIgnoreCase):
+                break;                                            // the document's own error: shown, never copied
             case "wrong" when at >= 0:
                 var lab = SupplierEnrichment.Lines(lines[at]).First().Label;
-                lines[at] = (lab.Length > 0 ? lab : label) + ": " + x.Document;
+                lines[at] = (lab.Length > 0 ? lab : label) + ": " + Value(key, x.Document);
                 break;
             default:                                              // missing (or a wrong value whose line is not there)
-                if (x.Document.Length > 0) lines.Add(label + ": " + x.Document);
+                if (x.Document.Length > 0) lines.Add(label + ": " + Value(key, x.Document));
                 break;
         }
         return string.Join("\n", lines.Where((l, i) => l.Trim().Length > 0 || i < lines.Count - 1)).Trim('\n');

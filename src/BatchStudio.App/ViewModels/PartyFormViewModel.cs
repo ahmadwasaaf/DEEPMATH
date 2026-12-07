@@ -230,10 +230,16 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     }
 
     /// <summary>Fields Claude filled (green until saved) and the first account's changes (green marks).</summary>
-    public void MarkClaude(IEnumerable<string> headers, IReadOnlyList<BatchStudio.Core.Analysis.TextSegment>? bankMarks)
+    public void MarkClaude(IEnumerable<string> headers, IReadOnlyList<BatchStudio.Core.Analysis.TextSegment>? bankMarks,
+        IReadOnlyDictionary<string, (string Text, bool Warn)>? badges = null)
     {
         var set = new HashSet<string>(headers, StringComparer.OrdinalIgnoreCase);
-        foreach (var f in Fields.OfType<NewFieldViewModel>()) f.IsClaude = set.Contains(f.Caption);
+        foreach (var f in Fields.OfType<NewFieldViewModel>())
+        {
+            f.IsClaude = set.Contains(f.Caption);
+            if (badges != null && badges.TryGetValue(f.Caption, out var b)) { f.Badge = b.Text; f.BadgeWarn = b.Warn; }
+            else { f.Badge = ""; f.BadgeWarn = false; }
+        }
         if (bankMarks != null && Fields.OfType<BankGroupViewModel>().FirstOrDefault()?.Accounts.FirstOrDefault() is { } acc)
             acc.SetMarks(bankMarks, null);
     }
@@ -262,6 +268,23 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         var added = banks.Accounts[^1];
         added.Value = bankText.Replace("\r\n", "\n").Trim();
         added.IsDefault = true;
+        foreach (var a in banks.Accounts) a.IsCollapsed = false;
+        return added.Number;
+    }
+
+    /// <summary>
+    /// 0.41.0: an account made to look like a saved one, as the next "Banking Details N" in light red (not the default),
+    /// every account open to compare and export. Returns its number.
+    /// </summary>
+    public int? AddSuspectAccount(string bankText)
+    {
+        if (Fields.OfType<BankGroupViewModel>().FirstOrDefault() is not { } banks) return null;
+        int before = banks.Accounts.Count;
+        banks.AddCommand.Execute(null);
+        if (banks.Accounts.Count == before) return null;
+        var added = banks.Accounts[^1];
+        added.Value = bankText.Replace("\r\n", "\n").Trim();
+        added.IsDanger = true;
         foreach (var a in banks.Accounts) a.IsCollapsed = false;
         return added.Number;
     }

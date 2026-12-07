@@ -62,6 +62,17 @@ public sealed partial class NewFieldViewModel : ObservableObject
     [ObservableProperty] private string _value = "";
     /// <summary>0.40.0: filled by Claude (from the document or online): shown green until saved.</summary>
     [ObservableProperty] private bool _isClaude;
+    /// <summary>0.41.0: where the value comes from ("ترجمة مقترحة - غير موثقة" ...), shown next to the caption.</summary>
+    [ObservableProperty] private string _badge = "";
+    /// <summary>The badge is a warning (orange): a suggested translation, not found.</summary>
+    [ObservableProperty] private bool _badgeWarn;
+    public bool HasBadge => Badge.Length > 0;
+    partial void OnBadgeChanged(string value) => OnPropertyChanged(nameof(HasBadge));
+
+    /// <summary>0.41.0: Arabic text reads right to left (the activity summary).</summary>
+    public System.Windows.FlowDirection Direction => System.Text.RegularExpressions.Regex.Match(Value ?? "", @"[A-Za-z\u0600-\u06FF]") is { Success: true } m
+        && m.Value[0] >= '\u0600' ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+    partial void OnValueChanged(string value) => OnPropertyChanged(nameof(Direction));
 }
 
 public sealed class TemplateOption

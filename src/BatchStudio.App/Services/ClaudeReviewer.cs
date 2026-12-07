@@ -37,7 +37,8 @@ public static class ClaudeReviewer
         return null;
     }
 
-    public static async Task<ReviewResult> ReviewAsync(string claude, AnalysisResult r, string documentPath, CancellationToken ct, bool research = false)
+    public static async Task<ReviewResult> ReviewAsync(string claude, AnalysisResult r, string documentPath, CancellationToken ct, bool research = false,
+        IReadOnlyList<string>? categories = null)
     {
         var sw = Stopwatch.StartNew();
         var dir = Path.Combine(Path.GetTempPath(), "DEEPMATH_review", Guid.NewGuid().ToString("N"));
@@ -64,7 +65,7 @@ public static class ClaudeReviewer
             var tools = research ? "Read,WebSearch,WebFetch" : "Read";
             foreach (var a in new[] { "-p", "--tools", tools, "--allowedTools", tools, "--output-format", "json" }) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi) ?? throw new InvalidOperationException("Claude Code did not start.");
-            await p.StandardInput.WriteAsync(research ? ClaudeReview.ResearchPrompt(doc) : ClaudeReview.Prompt(doc));
+            await p.StandardInput.WriteAsync(research ? ClaudeReview.ResearchPrompt(doc, categories) : ClaudeReview.Prompt(doc));
             p.StandardInput.Close();
             var outTask = p.StandardOutput.ReadToEndAsync();
             var errTask = p.StandardError.ReadToEndAsync();
@@ -171,7 +172,7 @@ public static class ClaudeReviewer
                 ["seconds"] = Math.Round(review.Seconds, 1),
                 ["research"] = new System.Text.Json.Nodes.JsonArray([.. review.Research.Select(x => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
                 {
-                    ["field"] = x.Field, ["value"] = x.Value, ["source"] = x.Source, ["url"] = x.Url,
+                    ["field"] = x.Field, ["value"] = x.Value, ["source"] = x.Source, ["url"] = x.Url, ["note"] = x.Note,
                 })]),
             };
             File.WriteAllText(Path.Combine(dir, name + ".json"),

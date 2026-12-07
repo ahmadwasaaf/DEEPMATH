@@ -878,4 +878,13 @@
     <sys:String x:Key="Claude.ExportTip">What Claude finally approved, as "Claude &lt;file&gt;.txt" on the Desktop (compare it with the arrow export of the engine)</sys:String>
     <sys:String x:Key="Claude.ExportSaved">Saved on the Desktop: {0}</sys:String>
     <sys:String x:Key="Analysis.Conflict.account_lookalike">Account made to look like a saved account of this supplier - possible fraud: confirm it with the supplier by phone on its known number</sys:String>
+    <!-- 0.41.0 -->
+    <sys:String x:Key="Analysis.ConflictShort.account_lookalike">احتمال احتيال</sys:String>
+    <sys:String x:Key="Analysis.LookalikeInForm">The document's account is added as Banking Details {0} (light red): it imitates a saved account of this supplier. Export both accounts (PDF icon) and send them to the supplier to confirm by phone. Cancel adds nothing; Save with it kept = confirmed; delete it and Save if it is not the supplier's.</sys:String>
+    <sys:String x:Key="Claude.NativeRegistry">registered name (official registry)</sys:String>
+    <sys:String x:Key="Claude.NativeOnline">found online</sys:String>
+    <sys:String x:Key="Claude.NativeSuggested">suggested translation - not verified</sys:String>
+    <sys:String x:Key="Claude.NativeNotFound">not found online</sys:String>
+    <sys:String x:Key="Claude.NativeDocument">from the document</sys:String>
+    <sys:String x:Key="Claude.CategoryChosen">chosen by Claude</sys:String>
 </ResourceDictionary>

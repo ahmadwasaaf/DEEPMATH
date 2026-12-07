@@ -124,7 +124,19 @@
                         </DockPanel>
                         <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" Padding="11,9,11,9" AcceptsReturn="True"
                                  MaxHeight="260" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                                 Visibility="{Binding ShowEditor, Converter={StaticResource BankBoolToVis}}" />
+                                 Visibility="{Binding ShowEditor, Converter={StaticResource BankBoolToVis}}">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Style.Triggers>
+                                        <!-- 0.41.0: an account made to look like a saved one -->
+                                        <DataTrigger Binding="{Binding IsDanger}" Value="True">
+                                            <Setter Property="Background" Value="#33EF5350" />
+                                            <Setter Property="BorderBrush" Value="#EF5350" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
                         <!-- 0.38.0: new / changed data of the document in green (read-only until Edit or a click) -->
                         <Border CornerRadius="4" Padding="11,9" Cursor="IBeam" Background="{DynamicResource ControlFillColorDefaultBrush}"
                                 BorderBrush="{DynamicResource GoodBrush}" BorderThickness="1" ToolTip="{DynamicResource Enrich.EditTip}"

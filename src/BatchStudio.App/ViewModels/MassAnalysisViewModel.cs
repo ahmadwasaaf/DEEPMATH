@@ -129,6 +129,21 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// The document's new account was checked in the Review form and saved with the supplier (or removed there): this
     /// invoice uses that saved account (null = the supplier's default account), nothing more is added by Approve all.
     /// </summary>
+    /// <summary>0.41.0: blocked only because the account imitates a saved one (the known supplier's form can show both).</summary>
+    public bool IsLookalikeOnly => Result.Conflicts.Count > 0 && Result.Conflicts.All(c => c.Code == "account_lookalike");
+
+    /// <summary>0.41.0: the user confirmed the account with the supplier (kept it and saved).</summary>
+    internal void ClearConflict(string code)
+    {
+        Result.Conflicts.RemoveAll(c => c.Code == code);
+        Result.Notes.Remove(code);
+        if (Match.Note == "Analysis.NoteOtherBank") Match.Note = "";
+        Result.Notes.Remove("account_other_bank");
+        OnPropertyChanged(nameof(HasConflict));
+        OnPropertyChanged(nameof(ConflictDetails));
+        OnPropertyChanged(nameof(IsReady));
+    }
+
     internal void UseSavedAccount(Party supplier, int? bank)
     {
         Match.Supplier = supplier;
@@ -557,7 +572,18 @@ public sealed partial class MassInvoiceViewModel
         void Open() { if (File.Exists(item.FilePath)) item.OpenFileCommand.Execute(null); }
         bool known = !item.HasConflict && item.Match.Supplier is { Id.Length: > 0 }
                      && item.Match.Status is AnalysisStatus.Matched or AnalysisStatus.NewAccount;
-        if (known)
+        if (item.IsLookalikeOnly && item.Match.Supplier is { Id.Length: > 0 } suspectOf)
+        {
+            // 0.41.0: an account made to look like a saved one: the known supplier with the document's account as the next
+            // "Banking Details N" in light red - both can be exported (PDF) and sent to the supplier to confirm.
+            // Cancel adds nothing; Save with it kept = confirmed by the supplier; removed + Save = stays blocked.
+            if (!form.OpenExisting(false, suspectOf.Id)) return;
+            _reviewAccount = form.AddSuspectAccount(item.Result.Bank);
+            form.SetReviewHeader(item.FileName, item.StatusText, item.ConflictDetails, async () => await ExportTextAsync([item]) ?? "",
+                () => Loc.F("Analysis.Packaged", PackageFile(item)), Open, item.MovedTo != null);
+            form.Info = _reviewAccount is int sn ? Loc.F("Analysis.LookalikeInForm", sn) : Loc.T("Enrich.NoFreeAccount");
+        }
+        else if (known)
         {
             if (!form.OpenExisting(false, item.Match.Supplier!.Id)) return;
             _reviewAccount = null;
@@ -603,10 +629,11 @@ public sealed partial class MassInvoiceViewModel
             // 0.40.0: a new supplier opens as Claude approves it (document corrections, details found online), changes green
             List<string> claudeHeaders = [];
             IReadOnlyList<TextSegment>? bankMarks = null;
+            Dictionary<string, (string, bool)>? badges = null;
             if (target.Draft == null && !item.HasConflict && item.ClaudeFinal is { Applied.Count: > 0 } fin)
-                (claudeHeaders, bankMarks) = ApplyClaude(values, item.Result, fin);
+                (claudeHeaders, bankMarks, badges) = ApplyClaude(values, item.Result, fin);
             if (!form.OpenDraft(values, target.Draft?.Theme?.Hex, d => SaveDraft(target, d))) return;
-            if (claudeHeaders.Count > 0 || bankMarks != null) form.MarkClaude(claudeHeaders, bankMarks);
+            if (claudeHeaders.Count > 0 || bankMarks != null || badges != null) form.MarkClaude(claudeHeaders, bankMarks, badges);
             form.SetReviewHeader(item.FileName, item.HasConflict ? item.StatusText : "", item.HasConflict ? item.ConflictDetails : "",
                 async () => await ExportTextAsync([item]) ?? "", () => Loc.F("Analysis.Packaged", PackageFile(item)), Open, item.MovedTo != null);
             if (target.Draft == null && CategoryIsDefault(target.Result)) form.Info = Loc.T("Analysis.CategoryDefault");
@@ -624,11 +651,13 @@ public sealed partial class MassInvoiceViewModel
     /// 0.40.0: Claude's final reading put into a new supplier's form values (native name, address + contact, activities,
     /// the first account). Returns the headers it changed and the account's marks (what differs from the engine, green).
     /// </summary>
-    private (List<string> Headers, IReadOnlyList<TextSegment>? BankMarks) ApplyClaude(Dictionary<string, string> values, AnalysisResult r, ClaudeFinal fin)
+    private (List<string> Headers, IReadOnlyList<TextSegment>? BankMarks, Dictionary<string, (string, bool)>? Badges) ApplyClaude(
+        Dictionary<string, string> values, AnalysisResult r, ClaudeFinal fin)
     {
         var changed = new List<string>();
+        var badges = new Dictionary<string, (string, bool)>(StringComparer.OrdinalIgnoreCase);
         var page = Main.DataPages.FirstOrDefault(p => p.Session.Definition.Key == "suppliers");
-        if (page == null) return (changed, null);
+        if (page == null) return (changed, null, null);
         var headers = page.Headers;
         void Put(int col, string value)
         {
@@ -639,7 +668,27 @@ public sealed partial class MassInvoiceViewModel
             values[h] = value.Trim();
             changed.Add(h);
         }
-        Put(AnalysisRecords.Find(headers, "Chinese Name", "Native Name"), fin.LocalName);
+        int nativeCol = AnalysisRecords.Find(headers, "Chinese Name", "Native Name");
+        Put(nativeCol, fin.LocalName);
+        // 0.41.0: where the native name comes from - a suggested translation is never shown as the registered name
+        if (nativeCol > 0 && nativeCol < headers.Count && fin.NativeSource.Length > 0)
+            badges[headers[nativeCol]] = fin.NativeSource switch
+            {
+                "registry" => (Loc.T("Claude.NativeRegistry"), false),
+                "online" => (Loc.T("Claude.NativeOnline"), false),
+                "suggested_translation" => (Loc.T("Claude.NativeSuggested"), true),
+                "not_found" => (Loc.T("Claude.NativeNotFound"), true),
+                _ => (Loc.T("Claude.NativeDocument"), false),
+            };
+        // 0.41.0: Claude's category from the list, when the document did not say what the supplier does
+        int catCol = AnalysisRecords.Find(headers, "Category (English | Arabic)", "Category");
+        if (catCol > 0 && fin.Category.Length > 0 && (CategoryIsDefault(r) || r.Notes.Contains("category_from_name"))
+            && _categories.FirstOrDefault(c => string.Equals(c.Text.Trim(), fin.Category, StringComparison.OrdinalIgnoreCase)
+                                              || c.Text.StartsWith(fin.Category.Split('|')[0].Trim() + " ", StringComparison.OrdinalIgnoreCase)) is { } cat)
+        {
+            Put(catCol, cat.Text);
+            badges[headers[catCol]] = (Loc.T("Claude.CategoryChosen"), false);
+        }
         var address = fin.Address.Trim().Length == 0 || fin.Address.TrimStart().StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
             ? fin.Address : "Company Address: " + fin.Address.Trim();
         Put(AnalysisRecords.Find(headers, "Company Address", "Address"),
@@ -652,7 +701,7 @@ public sealed partial class MassInvoiceViewModel
             values[headers[bankCol]] = fin.Bank;
             marks = SupplierEnrichment.Mark(r.Bank, fin.Bank);
         }
-        return (changed, marks);
+        return (changed, marks, badges.Count > 0 ? badges : null);
     }
 
     /// <summary>0.40.0: "Claude &lt;file&gt;.txt" on the Desktop: what Claude finally approved, next to the engine's export.</summary>
@@ -668,7 +717,8 @@ public sealed partial class MassInvoiceViewModel
         sb.AppendLine();
         sb.AppendLine("Amount (from file name): " + item.AmountText);
         sb.AppendLine("Supplier name: " + (item.SupplierName.Length > 0 ? item.SupplierName : r.CompanyName));
-        sb.AppendLine("Chinese / local name: " + Dash(fin.LocalName));
+        sb.AppendLine("Chinese / local name: " + Dash(fin.LocalName) + (fin.NativeSource.Length > 0 ? "  [" + fin.NativeSource.Replace('_', ' ') + "]" : ""));
+        if (fin.Category.Length > 0) sb.AppendLine("Category (Claude): " + fin.Category);
         sb.AppendLine("Company address: " + Dash(fin.Address));
         sb.AppendLine("Contact: " + Dash(fin.Contact));
         sb.AppendLine("Activity:");
@@ -690,7 +740,7 @@ public sealed partial class MassInvoiceViewModel
             sb.AppendLine();
             sb.AppendLine("--- Found online (never banking data) ---");
             foreach (var x in rv.Research)
-                sb.AppendLine($"• {x.Field} ({(x.IsSuggestion ? "suggested translation" : "online")}): {x.Value}" + (x.Url.Length > 0 ? " - " + x.Url : ""));
+                sb.AppendLine($"• {x.Field} ({x.Source.Replace('_', ' ')}): {x.Value}" + (x.Url.Length > 0 ? " - " + x.Url : "") + (x.Note.Length > 0 ? " - " + x.Note : ""));
         }
         if (fin.Applied.Count > 0)
         {
@@ -777,6 +827,19 @@ public sealed partial class MassInvoiceViewModel
         _reviewAccount = null;
         if (name == null || item == null) return;
         item.ClaudeDecided();                                // 0.40.0: saved = the user's decision on Claude's findings
+        // 0.41.0: the look-alike account kept and saved = confirmed with the supplier; removed = stays blocked
+        if (item.IsLookalikeOnly && added is int la && item.Match.Supplier is { } ls)
+        {
+            Refresh();
+            if (_parties.FirstOrDefault(p => string.Equals(p.Id, ls.Id, StringComparison.OrdinalIgnoreCase)) is { } sp
+                && sp.Banks.Any(b => b.Number == la && b.Text.Trim().Length > 0))
+            {
+                item.ClearConflict("account_lookalike");
+                item.UseSavedAccount(sp, la);
+            }
+            RecountReview();
+            return;
+        }
         // a known supplier edited: its new name on the rows of the review
         if (item.Draft == null && !item.HasConflict && item.Match.Supplier is { } sup && ReviewItems.Contains(item))
         {
@@ -1018,7 +1081,8 @@ public sealed partial class MassInvoiceViewModel
                 // 0.39.0: a new supplier is also researched online (its details only, never banking data)
                 bool research = Main.Settings.ClaudeResearch && i.IsNewSupplier && !i.IsTestDocument;
                 if (research) ClaudeStatus = Loc.F("Claude.ProgressResearch", done, todo.Count);
-                var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token, research);
+                var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token, research,
+                    research ? _categories.Select(c => c.Text).ToList() : null);
                 i.Reviewing = false;
                 i.Review = res;
                 if (res.Ok && res.Findings.Count > 0) diffs++;
