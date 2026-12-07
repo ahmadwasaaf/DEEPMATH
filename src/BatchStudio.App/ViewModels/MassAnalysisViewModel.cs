@@ -59,6 +59,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
                                                      && !(n == "ocr_cleaned" && OcrCleanSafe))
                                      .Concat(Result.Notes.Where(n => n == "bank_name_from_saved" && Match.Status != AnalysisStatus.Matched)) // 0.34.0: a new supplier / account whose bank name is not in the document
                                      .Concat(ReviewHolds ? new[] { "claude_review" } : Array.Empty<string>())
+                                     .Concat(ClaudeFilled ? new[] { "claude_filled" } : Array.Empty<string>())
                                      .Concat(BankCompare is { HasChanged: true } ? new[] { "bank_changed" }
                                            : BankCompare is { HasAdded: true } ? new[] { "bank_lines_new" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
 
@@ -272,13 +273,32 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     public bool NeedsClaude => IsNewSupplier || HasConflict || HasRemarks || !Include || Match.Status != AnalysisStatus.Matched;
 
     /// <summary>0.39.0: what Claude finds that the saved supplier (this account / its record) already has: shown, never holding.</summary>
-    public bool IsCovered(ReviewFinding f) => SavedBankText.Length > 0 && f.Kind != "junk"
-                                              && SupplierEnrichment.IsSaved(f.Document, SavedBankText, SavedRecordText);
+    public bool IsCovered(ReviewFinding f) =>
+        f.Kind != "junk" && (SavedBankText.Length > 0 && SupplierEnrichment.IsSaved(f.Document, SavedBankText, SavedRecordText)
+                             // 0.40.0: a one-time instruction the engine kept for this payment only is not a missing detail
+                             || Result.TransactionNotes.Any(t => SupplierEnrichment.IsSaved(f.Document, t)));
     private int OpenFindings => Review is { Ok: true } r ? r.Findings.Count(f => !IsCovered(f)) : 0;
     private int CoveredFindings => Review is { Ok: true } r ? r.Findings.Count(IsCovered) : 0;
 
     /// <summary>A sure banking difference that the saved data does not already have: the row waits for the user.</summary>
-    public bool ReviewHolds => Review is { Ok: true } r && r.Findings.Any(f => f.IsBank && f.IsSure && !IsCovered(f));
+    public bool ReviewHolds => !_claudeDecided && Review is { Ok: true } r && r.Findings.Any(f => f.IsRouting && f.IsSure && !IsCovered(f));
+
+    // ------------------------------------------------------------------ 0.40.0: a new supplier as Claude approves it
+    private bool _claudeDecided;
+    /// <summary>The engine's reading with Claude's corrections (document) and online details; null: nothing to add.</summary>
+    public ClaudeFinal? ClaudeFinal { get; private set; }
+    /// <summary>A new supplier Claude filled in: the form is opened, checked and saved before it is approved.</summary>
+    public bool ClaudeFilled => !_claudeDecided && Draft == null && IsNewSupplier && ClaudeFinal is { Applied.Count: > 0 };
+
+    /// <summary>The supplier's form was saved: the user decided on what Claude found.</summary>
+    internal void ClaudeDecided()
+    {
+        if (_claudeDecided) return;
+        _claudeDecided = true;
+        OnPropertyChanged(nameof(SwiftNeedsCheck));
+        OnPropertyChanged(nameof(UntickReason));
+        Changed();
+    }
 
     public string ReviewText
     {
@@ -300,12 +320,14 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
 
     partial void OnReviewChanged(ReviewResult? value)
     {
+        ClaudeFinal = value is { Ok: true } && (value.Findings.Count > 0 || value.Research.Count > 0)
+            ? BatchStudio.Core.Analysis.ClaudeFinal.From(Result, value, IsCovered) : null;
         OnPropertyChanged(nameof(ReviewText));
         OnPropertyChanged(nameof(HasReviewText));
         OnPropertyChanged(nameof(ReviewHasFindings));
         OnPropertyChanged(nameof(SwiftNeedsCheck));
         // banking details Claude reads differently: never ticked by itself (the user compares and ticks)
-        if (ReviewHolds && Include) SetInclude(false);
+        if ((ReviewHolds || ClaudeFilled) && Include) SetInclude(false);
         OnPropertyChanged(nameof(UntickReason));
         Changed();
     }
@@ -441,6 +463,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             if (SupplierName.Trim().Length == 0) return Loc.T("Analysis.WhyNoName");
             var hold = HoldingNotes.ToList();
             if (hold.Count == 1 && hold[0] == "claude_review") return Loc.T("Claude.WhyHeld");
+            if (hold.Count == 1 && hold[0] == "claude_filled") return Loc.T("Claude.WhyFilled");
+            if (hold.Count == 2 && hold.Contains("claude_review") && hold.Contains("claude_filled")) return Loc.T("Claude.WhyFilled");
             if (hold.Count == 1 && hold[0] == "bank_changed") return Loc.T("Enrich.WhyChanged");
             if (hold.Count == 1 && hold[0] == "bank_lines_new") return Loc.T("Enrich.WhyAdded");
             if (hold.Count > 0) return Loc.F("Analysis.WhyNotes", string.Join(", ", hold));
@@ -576,7 +600,13 @@ public sealed partial class MassInvoiceViewModel
         else
         {
             var values = target.Draft?.Values ?? DocumentValues(target);
+            // 0.40.0: a new supplier opens as Claude approves it (document corrections, details found online), changes green
+            List<string> claudeHeaders = [];
+            IReadOnlyList<TextSegment>? bankMarks = null;
+            if (target.Draft == null && !item.HasConflict && item.ClaudeFinal is { Applied.Count: > 0 } fin)
+                (claudeHeaders, bankMarks) = ApplyClaude(values, item.Result, fin);
             if (!form.OpenDraft(values, target.Draft?.Theme?.Hex, d => SaveDraft(target, d))) return;
+            if (claudeHeaders.Count > 0 || bankMarks != null) form.MarkClaude(claudeHeaders, bankMarks);
             form.SetReviewHeader(item.FileName, item.HasConflict ? item.StatusText : "", item.HasConflict ? item.ConflictDetails : "",
                 async () => await ExportTextAsync([item]) ?? "", () => Loc.F("Analysis.Packaged", PackageFile(item)), Open, item.MovedTo != null);
             if (target.Draft == null && CategoryIsDefault(target.Result)) form.Info = Loc.T("Analysis.CategoryDefault");
@@ -584,8 +614,96 @@ public sealed partial class MassInvoiceViewModel
                 form.Info = Loc.F("Analysis.CategoryFromName", target.Result.BusinessCategory);
         }
         form.SetClaudeReview(item.Review, item.IsCovered);
+        form.SetClaudeExport(item.Review is { Ok: true } ? () => ExportClaude(item) : null);
+        if (item.ClaudeFilled && form.Info.Length == 0) form.Info = Loc.T("Claude.FormFilled");
         _reviewFormItem = item;
         IsReviewFormOpen = true;
+    }
+
+    /// <summary>
+    /// 0.40.0: Claude's final reading put into a new supplier's form values (native name, address + contact, activities,
+    /// the first account). Returns the headers it changed and the account's marks (what differs from the engine, green).
+    /// </summary>
+    private (List<string> Headers, IReadOnlyList<TextSegment>? BankMarks) ApplyClaude(Dictionary<string, string> values, AnalysisResult r, ClaudeFinal fin)
+    {
+        var changed = new List<string>();
+        var page = Main.DataPages.FirstOrDefault(p => p.Session.Definition.Key == "suppliers");
+        if (page == null) return (changed, null);
+        var headers = page.Headers;
+        void Put(int col, string value)
+        {
+            if (col <= 0 || col >= headers.Count) return;
+            var h = headers[col];
+            var now = values.TryGetValue(h, out var v) ? v : "";
+            if (string.Equals((now ?? "").Trim(), value.Trim(), StringComparison.Ordinal)) return;
+            values[h] = value.Trim();
+            changed.Add(h);
+        }
+        Put(AnalysisRecords.Find(headers, "Chinese Name", "Native Name"), fin.LocalName);
+        var address = fin.Address.Trim().Length == 0 || fin.Address.TrimStart().StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
+            ? fin.Address : "Company Address: " + fin.Address.Trim();
+        Put(AnalysisRecords.Find(headers, "Company Address", "Address"),
+            fin.Contact.Length > 0 ? (address + "\n" + fin.Contact.Replace(" · ", "\n")).Trim() : address);
+        Put(AnalysisRecords.Find(headers, "Company’s Activities", "Company's Activities", "Activities"), fin.Activity);
+        IReadOnlyList<TextSegment>? marks = null;
+        int bankCol = SupplierBanks.BaseColumn(headers);
+        if (bankCol > 0 && bankCol < headers.Count && fin.Bank.Trim() != r.Bank.Trim())
+        {
+            values[headers[bankCol]] = fin.Bank;
+            marks = SupplierEnrichment.Mark(r.Bank, fin.Bank);
+        }
+        return (changed, marks);
+    }
+
+    /// <summary>0.40.0: "Claude &lt;file&gt;.txt" on the Desktop: what Claude finally approved, next to the engine's export.</summary>
+    private string ExportClaude(AnalysisItemViewModel item)
+    {
+        if (item.Review is not { Ok: true } rv) return "";
+        var fin = item.ClaudeFinal ?? ClaudeFinal.From(item.Result, rv, item.IsCovered);
+        var r = item.Result;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("DEEPMATH - Claude's final reading - " + item.FileName);
+        sb.AppendLine("Reviewed: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + $"  ({rv.Seconds:0.0} s)");
+        sb.AppendLine("Source file: " + item.FilePath);
+        sb.AppendLine();
+        sb.AppendLine("Amount (from file name): " + item.AmountText);
+        sb.AppendLine("Supplier name: " + (item.SupplierName.Length > 0 ? item.SupplierName : r.CompanyName));
+        sb.AppendLine("Chinese / local name: " + Dash(fin.LocalName));
+        sb.AppendLine("Company address: " + Dash(fin.Address));
+        sb.AppendLine("Contact: " + Dash(fin.Contact));
+        sb.AppendLine("Activity:");
+        sb.AppendLine(Dash(fin.Activity));
+        sb.AppendLine();
+        sb.AppendLine("--- Banking details (document only) ---");
+        sb.AppendLine(fin.Bank);
+        sb.AppendLine();
+        sb.AppendLine("--- Claude's summary ---");
+        sb.AppendLine(Dash(rv.Summary));
+        sb.AppendLine();
+        sb.AppendLine("--- Differences from the engine ---");
+        if (rv.Findings.Count == 0) sb.AppendLine("none - Claude agrees with the engine");
+        foreach (var f in rv.Findings)
+            sb.AppendLine($"• {ClaudeReview.FieldLabel(f.Field)} ({f.Kind}, {f.Confidence}{(item.IsCovered(f) ? ", already saved" : "")}): "
+                          + $"document \"{f.Document}\" - engine \"{f.Engine}\"" + (f.Note.Length > 0 ? " - " + f.Note : ""));
+        if (rv.Research.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("--- Found online (never banking data) ---");
+            foreach (var x in rv.Research)
+                sb.AppendLine($"• {x.Field} ({(x.IsSuggestion ? "suggested translation" : "online")}): {x.Value}" + (x.Url.Length > 0 ? " - " + x.Url : ""));
+        }
+        if (fin.Applied.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("--- What Claude put in the form ---");
+            foreach (var a in fin.Applied) sb.AppendLine("• " + a);
+        }
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var path = Path.Combine(desktop, "Claude " + Path.GetFileNameWithoutExtension(item.FileName) + ".txt");
+        File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(false));
+        ReviewNote = Loc.F("Claude.ExportSaved", Path.GetFileName(path));
+        return ReviewNote;
+        static string Dash(string v) => string.IsNullOrWhiteSpace(v) ? "-" : v.Trim();
     }
 
     /// <summary>What a new supplier's form starts with: the engine's reading in the sheet's columns (header → value).</summary>
@@ -658,6 +776,7 @@ public sealed partial class MassInvoiceViewModel
         var added = _reviewAccount;
         _reviewAccount = null;
         if (name == null || item == null) return;
+        item.ClaudeDecided();                                // 0.40.0: saved = the user's decision on Claude's findings
         // a known supplier edited: its new name on the rows of the review
         if (item.Draft == null && !item.HasConflict && item.Match.Supplier is { } sup && ReviewItems.Contains(item))
         {

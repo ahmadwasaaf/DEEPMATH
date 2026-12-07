@@ -571,10 +571,14 @@
         <!-- a review row's supplier (its name clicked): known, new (filled from the document) or blocked -->
         <Border Grid.RowSpan="4" Panel.ZIndex="23" Background="#99000000" CornerRadius="8"
                 Visibility="{Binding IsReviewFormOpen, Converter={StaticResource BoolToVis}}">
-            <Border Style="{StaticResource Card}" Padding="16,12" Width="640" Margin="0,16" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
-                <local:PartyFormView DataContext="{Binding ReviewForm}" />
-            </Border>
+            <!-- 0.40.0: wider / narrower by dragging its left or right edge -->
+            <Grid x:Name="ReviewFormHost" Width="640" Margin="0,16" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+                <Border Style="{StaticResource Card}" Padding="16,12" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+                    <local:PartyFormView DataContext="{Binding ReviewForm}" />
+                </Border>
+                <Thumb Width="8" HorizontalAlignment="Left" Margin="-4,0,0,0" Cursor="SizeWE" Opacity="0" DragDelta="OnReviewFormLeftDrag" />
+                <Thumb Width="8" HorizontalAlignment="Right" Margin="0,0,-4,0" Cursor="SizeWE" Opacity="0" DragDelta="OnReviewFormRightDrag" />
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

@@ -83,6 +83,9 @@ public static class SupplierEnrichment
     /// <summary>The fields compared (routing data); notes, terms, currency, country ... are not.</summary>
     private static readonly HashSet<string> Compared = ["account", "iban", "swift", "intswift", "bank", "bankaddress", "intbank", "branchcode", "bankcode", "routing", "name"];
 
+    /// <summary>0.40.0: a line the money is sent with (account, SWIFT, bank, its address / codes, intermediary, beneficiary).</summary>
+    public static bool IsRoutingLabel(string label) => Compared.Contains(KeyOf(label));
+
     private static readonly Regex Cjk = new(@"[\u3400-\u9fff]");
 
     private static HashSet<string> SwiftCodes(string v) =>

@@ -11,6 +11,9 @@ public sealed record ReviewFinding(string Field, string Engine, string Document,
     public bool IsBank => ClaudeReview.IsBankField(Field);
     /// <summary>"high" / "medium": worth holding the row; "low" is shown only.</summary>
     public bool IsSure => Confidence is "high" or "medium";
+    /// <summary>0.40.0: a line the money is sent with (account, SWIFT, bank, bank address / codes, intermediary, beneficiary
+    /// name). Only these hold a row; notes, currencies, the provider are shown.</summary>
+    public bool IsRouting => IsBank && SupplierEnrichment.IsRoutingLabel(ClaudeReview.FieldLabel(Field));
 }
 
 /// <summary>Claude's review of one document: "ok" (agrees), "issues" (findings), or an error (not reviewed).</summary>
@@ -23,7 +26,7 @@ public sealed class ReviewResult
     public double Seconds { get; set; }
     public bool Ok => Error == null;
     /// <summary>A sure difference in the banking details: the row waits for the user.</summary>
-    public bool HoldsBank => Ok && Findings.Any(f => f.IsBank && f.IsSure);
+    public bool HoldsBank => Ok && Findings.Any(f => f.IsRouting && f.IsSure);
     /// <summary>0.39.0: what Claude found online for a new supplier (never banking data).</summary>
     public List<ResearchItem> Research { get; init; } = [];
 }
@@ -54,7 +57,8 @@ public static class ClaudeReview
            - native_name : its registered name in its own language (Chinese, Hindi, Arabic ...). If it cannot be
                            found online, give your closest translation with source "suggested_translation".
            - address     : the company's address, ONLY when the document gives none.
-           - activities  : a short summary of what the company does, with useful facts (products, founded, website).
+           - activities  : a short paragraph IN ARABIC (Modern Standard Arabic, 3 to 5 sentences) on what the company
+                           does: its products, where it is, when it was founded, its website - only facts you found.
            - contact     : phone numbers / e-mail / website found online.
            Never use online information for the banking details: they come from the document only.
            Make sure the company you found is the same one (name, city, products). If unsure, leave it out.
@@ -82,6 +86,9 @@ public static class ClaudeReview
         4. For every finding copy the value exactly as written in the document.
         5. confidence: "high" only when the text is clearly legible; otherwise "medium" or "low".
         6. Do not report differences of letter case or spacing only.
+        6b. Do not check business_category or activity (they are inferred on purpose).
+        6c. A one-time payment instruction (an invoice / contract / order number to quote, "payment for ...") is not a
+            standing detail of the supplier: do not report it as missing.
         7. "field": the engine's field name, or for bank_details the line's label as "bank_details.<label>".
 
         Answer with ONLY one JSON object and nothing else:
@@ -99,8 +106,6 @@ public static class ClaudeReview
             ["company_name_local"] = r.LocalName,
             ["company_address"] = r.Address,
             ["contact"] = r.Contact,
-            ["activity"] = r.Activity,
-            ["business_category"] = r.BusinessCategory,
             ["bank_details"] = r.Bank,
             ["other_accounts"] = new JsonArray([.. r.AltBanks.Select(b => (JsonNode?)JsonValue.Create(b))]),
         };
@@ -176,5 +181,88 @@ public static class ClaudeReview
             "activity" => "Activities",
             _ => f,
         };
+    }
+}
+
+/// <summary>
+/// 0.40.0 - a new supplier as Claude approves it: the engine's reading with Claude's corrections from the DOCUMENT (bank
+/// lines added / corrected / removed, the company's address, native name, contact) and, for the details the document does
+/// not give, what Claude found online (native name, address, activities and contact into Activities). Never banking data
+/// from online. The form starts with it (changes green); Save is the user's approval.
+/// </summary>
+public sealed class ClaudeFinal
+{
+    public string LocalName { get; set; } = "";
+    public string Address { get; set; } = "";
+    public string Contact { get; set; } = "";
+    public string Activity { get; set; } = "";
+    public string Bank { get; set; } = "";
+    /// <summary>What was changed, for the export ("Bank: Branch Code added (document)").</summary>
+    public List<string> Applied { get; } = [];
+
+    public static ClaudeFinal From(AnalysisResult r, ReviewResult rv, Func<ReviewFinding, bool>? skip = null)
+    {
+        var f = new ClaudeFinal { LocalName = r.LocalName, Address = r.Address, Contact = r.Contact, Activity = r.Activity, Bank = r.Bank };
+        if (!rv.Ok) return f;
+        foreach (var x in rv.Findings)
+        {
+            if (skip?.Invoke(x) == true) continue;
+            var field = Regex.Replace(x.Field, @"(?i)^bank_details\.", "");
+            bool isBankLine = x.Field.StartsWith("bank_details", StringComparison.OrdinalIgnoreCase) || ClaudeReview.IsBankField(x.Field);
+            if (isBankLine)
+            {
+                var label = ClaudeReview.FieldLabel(x.Field);
+                f.Bank = BankLine(f.Bank, label, x);
+                f.Applied.Add($"Bank - {label}: {x.Kind} ({(x.Kind == "junk" ? "removed" : x.Document)})");
+                continue;
+            }
+            if (x.Kind == "junk") continue;                       // a company detail is never removed by itself
+            switch (field.ToLowerInvariant())
+            {
+                case "company_address": f.Address = x.Document; break;
+                case "company_name_local": f.LocalName = x.Document; break;
+                case "contact": f.Contact = x.Document; break;
+                default: continue;                                // the name / category / activities stay the engine's
+            }
+            f.Applied.Add($"{ClaudeReview.FieldLabel(x.Field)}: {x.Kind} (document)");
+        }
+        // online, only into what is still empty; activities and contact go to Activities
+        foreach (var x in rv.Research)
+        {
+            switch (x.Field)
+            {
+                case "native_name" when f.LocalName.Trim().Length == 0: f.LocalName = x.Value; break;
+                case "address" when f.Address.Trim().Length == 0: f.Address = x.Value; break;
+                case "activities" or "contact" when !f.Activity.Contains(x.Value, StringComparison.OrdinalIgnoreCase):
+                    f.Activity = (f.Activity.Trim().Length == 0 ? "" : f.Activity.TrimEnd() + "\n") + x.Value; break;
+                default: continue;
+            }
+            f.Applied.Add($"{x.Field}: {(x.IsSuggestion ? "suggested translation" : "online")}");
+        }
+        return f;
+    }
+
+    /// <summary>A bank line of the paragraph: added (missing), its value replaced (wrong) or removed (junk).</summary>
+    private static string BankLine(string bank, string label, ReviewFinding x)
+    {
+        var lines = bank.Replace("\r", "").Split('\n').ToList();
+        string key = SupplierEnrichment.KeyOf(label);
+        int at = lines.FindIndex(l => SupplierEnrichment.Lines(l).FirstOrDefault() is { Key.Length: > 0 } b
+                                      && (string.Equals(b.Label, label, StringComparison.OrdinalIgnoreCase) || (!key.StartsWith("l:") && b.Key == key)));
+        if (at < 0 && x.Engine.Length > 3) at = lines.FindIndex(l => l.Contains(x.Engine, StringComparison.OrdinalIgnoreCase));
+        switch (x.Kind)
+        {
+            case "junk":
+                if (at >= 0) lines.RemoveAt(at);
+                break;
+            case "wrong" when at >= 0:
+                var lab = SupplierEnrichment.Lines(lines[at]).First().Label;
+                lines[at] = (lab.Length > 0 ? lab : label) + ": " + x.Document;
+                break;
+            default:                                              // missing (or a wrong value whose line is not there)
+                if (x.Document.Length > 0) lines.Add(label + ": " + x.Document);
+                break;
+        }
+        return string.Join("\n", lines.Where((l, i) => l.Trim().Length > 0 || i < lines.Count - 1)).Trim('\n');
     }
 }

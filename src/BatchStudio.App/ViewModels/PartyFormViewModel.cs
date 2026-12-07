@@ -145,6 +145,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         IsPackaged = packaged;
         Info = "";
         SetClaudeReview(null, null);
+        SetClaudeExport(null);
     }
 
     // ------------------------------------------------------------------ 0.37.0: Claude's review of the document
@@ -207,6 +208,34 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     {
         if (_export == null) return;
         Info = await _export();
+    }
+
+    // ------------------------------------------------------------------ 0.40.0: Claude's final reading
+    private Func<string>? _claudeExport;
+    [ObservableProperty] private bool _hasClaudeExport;
+
+    /// <summary>The "Claude &lt;file&gt;.txt" export of the review row (null: none - not reviewed).</summary>
+    public void SetClaudeExport(Func<string>? export)
+    {
+        _claudeExport = export;
+        HasClaudeExport = export != null;
+    }
+
+    [RelayCommand]
+    private void ExportClaude()
+    {
+        if (_claudeExport == null) return;
+        try { Info = _claudeExport(); }
+        catch (Exception ex) { Info = ex.Message; }
+    }
+
+    /// <summary>Fields Claude filled (green until saved) and the first account's changes (green marks).</summary>
+    public void MarkClaude(IEnumerable<string> headers, IReadOnlyList<BatchStudio.Core.Analysis.TextSegment>? bankMarks)
+    {
+        var set = new HashSet<string>(headers, StringComparer.OrdinalIgnoreCase);
+        foreach (var f in Fields.OfType<NewFieldViewModel>()) f.IsClaude = set.Contains(f.Caption);
+        if (bankMarks != null && Fields.OfType<BankGroupViewModel>().FirstOrDefault()?.Accounts.FirstOrDefault() is { } acc)
+            acc.SetMarks(bankMarks, null);
     }
 
     [RelayCommand]
@@ -693,7 +722,7 @@ public sealed class ClaudeFindingView(BatchStudio.Core.Analysis.ReviewFinding f,
     /// <summary>0.39.0: the saved supplier already has this value (shown for the engine's improvement; it holds nothing).</summary>
     public bool Covered { get; } = covered;
     public string Tag { get; } = "  ·  " + Loc.T("Claude.Kind." + f.Kind) + "  ·  " + Loc.T("Claude.Conf." + f.Confidence)
-                                 + (covered ? "  ·  " + Loc.T("Claude.AlreadySaved") : f.IsBank ? "  ·  " + Loc.T("Claude.BankHeld") : "");
+                                 + (covered ? "  ·  " + Loc.T("Claude.AlreadySaved") : f.IsRouting ? "  ·  " + Loc.T("Claude.BankHeld") : "");
     public string Document { get; } = f.Kind == "junk" && f.Document.Length == 0 ? "—" : f.Document;
     public string EngineLine { get; } = Loc.T("Claude.EngineRead") + " " + (f.Engine.Length > 0 ? f.Engine : "—");
     public string Note { get; } = f.Note;

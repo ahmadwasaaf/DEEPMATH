@@ -75,4 +75,45 @@ public class ClaudeReviewTests
         Assert.Contains("document.pdf", ClaudeReview.ResearchPrompt("document.pdf"));
         Assert.DoesNotContain("native_name", ClaudeReview.Prompt("document.pdf"));
     }
+
+    [Fact]
+    public void A_new_supplier_as_Claude_approves_it()
+    {
+        var r = new AnalysisResult
+        {
+            CompanyName = "DEMO RIVER CO., LTD.",
+            Address = "20/F, DEMO TOWER, 1 SAMPLE STREET",
+            Bank = "Beneficiary Name: DEMO RIVER CO., LTD.\nAccount Number: 3970000001\nBeneficiary Bank Address: Unit 9, Provider Plaza\nSWIFT/BIC: DEMOHKHX\nBranch Code: 39",
+        };
+        var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["
+            + "{\"field\":\"bank_details.Branch Code\",\"engine\":\"39\",\"document\":\"391\",\"kind\":\"wrong\",\"confidence\":\"high\"},"
+            + "{\"field\":\"bank_details.Bank Code\",\"engine\":\"\",\"document\":\"006\",\"kind\":\"missing\",\"confidence\":\"high\"},"
+            + "{\"field\":\"bank_details.Beneficiary Bank Address\",\"engine\":\"Unit 9, Provider Plaza\",\"document\":\"\",\"kind\":\"junk\",\"confidence\":\"high\"},"
+            + "{\"field\":\"business_category\",\"engine\":\"Valves\",\"document\":\"\",\"kind\":\"junk\",\"confidence\":\"high\"}],"
+            + "\"research\":[{\"field\":\"native_name\",\"value\":\"示例河流有限公司\",\"source\":\"suggested_translation\"},"
+            + "{\"field\":\"address\",\"value\":\"Somewhere online\",\"source\":\"online\"},"
+            + "{\"field\":\"activities\",\"value\":\"شركة تجريبية لتوريد الصمامات.\",\"source\":\"online\"},"
+            + "{\"field\":\"contact\",\"value\":\"Tel 000-111\",\"source\":\"online\"}]}");
+        var f = ClaudeFinal.From(r, rv);
+        Assert.Contains("Branch Code: 391", f.Bank);
+        Assert.DoesNotContain("Branch Code: 39\n", f.Bank + "\n");
+        Assert.Contains("Bank Code: 006", f.Bank);
+        Assert.DoesNotContain("Provider Plaza", f.Bank);           // junk removed
+        Assert.Contains("Account Number: 3970000001", f.Bank);
+        Assert.Equal("示例河流有限公司", f.LocalName);               // online / suggested: only into the empty field
+        Assert.Equal("20/F, DEMO TOWER, 1 SAMPLE STREET", f.Address); // the document's address is kept
+        Assert.Equal("شركة تجريبية لتوريد الصمامات.\nTel 000-111", f.Activity);
+        Assert.True(rv.HoldsBank);                                 // a routing value (branch code) differs
+    }
+
+    [Fact]
+    public void Only_routing_differences_hold_the_row()
+    {
+        var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["
+            + "{\"field\":\"bank_details.Payment Service Provider\",\"engine\":\"\",\"document\":\"DEMO PAY\",\"kind\":\"missing\",\"confidence\":\"high\"},"
+            + "{\"field\":\"bank_details.Note\",\"engine\":\"\",\"document\":\"Charges SHA\",\"kind\":\"missing\",\"confidence\":\"high\"},"
+            + "{\"field\":\"bank_details.Supported Currencies\",\"engine\":\"\",\"document\":\"USD\",\"kind\":\"missing\",\"confidence\":\"high\"}]}");
+        Assert.Equal(3, rv.Findings.Count);
+        Assert.False(rv.HoldsBank);
+    }
 }

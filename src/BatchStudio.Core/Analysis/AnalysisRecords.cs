@@ -54,7 +54,7 @@ public static class AnalysisRecords
         return best?.Text ?? fallback;
     }
 
-    private static int Find(IReadOnlyList<string> headers, params string[] names)
+    public static int Find(IReadOnlyList<string> headers, params string[] names)
     {
         foreach (var n in names)
             for (int i = 0; i < headers.Count; i++)

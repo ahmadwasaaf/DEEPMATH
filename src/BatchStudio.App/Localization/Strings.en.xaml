@@ -872,4 +872,10 @@
     <sys:String x:Key="Claude.UseNotEmpty">"{0}" is not empty - nothing replaced.</sys:String>
     <sys:String x:Key="Claude.SetResearch">New suppliers: also research the company online</sys:String>
     <sys:String x:Key="Claude.SetResearchHint">Native name (or a suggested translation), address when the document has none, activities and contact - shown green with their source; "Use" adds one to the form. Banking details always come from the document only.</sys:String>
+    <!-- 0.40.0 -->
+    <sys:String x:Key="Claude.WhyFilled">held: Claude filled in the new supplier - open it, check the green fields and Save</sys:String>
+    <sys:String x:Key="Claude.FormFilled">Claude filled this form: corrections from the document and details found online are green. Check them, change anything, then Save - Save is your approval.</sys:String>
+    <sys:String x:Key="Claude.ExportTip">What Claude finally approved, as "Claude &lt;file&gt;.txt" on the Desktop (compare it with the arrow export of the engine)</sys:String>
+    <sys:String x:Key="Claude.ExportSaved">Saved on the Desktop: {0}</sys:String>
+    <sys:String x:Key="Analysis.Conflict.account_lookalike">Account made to look like a saved account of this supplier - possible fraud: confirm it with the supplier by phone on its known number</sys:String>
 </ResourceDictionary>

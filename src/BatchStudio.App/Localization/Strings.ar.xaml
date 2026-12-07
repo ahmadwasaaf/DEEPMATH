@@ -872,4 +872,10 @@
     <sys:String x:Key="Claude.UseNotEmpty">"{0}" مش فاضية - ماتغيّرش حاجة.</sys:String>
     <sys:String x:Key="Claude.SetResearch">الموردين الجداد: دوّر على الشركة أونلاين كمان</sys:String>
     <sys:String x:Key="Claude.SetResearchHint">الاسم المحلي (أو ترجمة مقترحة)، والعنوان لو مش في المستند، والنشاط والتواصل - بتظهر بالأخضر ومعاها مصدرها، و"استخدم" بيضيفها للفورم. البيانات البنكية دايماً من المستند بس.</sys:String>
+    <!-- 0.40.0 -->
+    <sys:String x:Key="Claude.WhyFilled">موقوف: Claude ملا بيانات المورد الجديد - افتحه وراجع الخانات الخضرا واعمل Save</sys:String>
+    <sys:String x:Key="Claude.FormFilled">Claude ملا الفورم ده: تصحيحات المستند والمعلومات اللي لقاها أونلاين بالأخضر. راجعها وعدّل اللي محتاج، وبعدين Save - الـ Save هو موافقتك.</sys:String>
+    <sys:String x:Key="Claude.ExportTip">البيانات اللي Claude اعتمدها في الآخر، كملف "Claude &lt;file&gt;.txt" على سطح المكتب (قارنه بتصدير المحرك بالسهم)</sys:String>
+    <sys:String x:Key="Claude.ExportSaved">اتحفظ على سطح المكتب: {0}</sys:String>
+    <sys:String x:Key="Analysis.Conflict.account_lookalike">حساب معمول شبه حساب محفوظ للمورد ده - احتمال احتيال: اتأكد من المورد بالتليفون على رقمه المعروف</sys:String>
 </ResourceDictionary>

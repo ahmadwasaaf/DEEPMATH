@@ -60,6 +60,8 @@ public sealed partial class NewFieldViewModel : ObservableObject
     public bool IsChoice => Options != null;
     public bool IsText => Options == null;
     [ObservableProperty] private string _value = "";
+    /// <summary>0.40.0: filled by Claude (from the document or online): shown green until saved.</summary>
+    [ObservableProperty] private bool _isClaude;
 }
 
 public sealed class TemplateOption

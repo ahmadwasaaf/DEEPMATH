@@ -112,4 +112,18 @@ public partial class MassInvoiceView : UserControl
         while (d != null && d is not DataGridColumnHeader) d = VisualTreeHelper.GetParent(d);
         if (d is DataGridColumnHeader h) h.HorizontalContentAlignment = HorizontalAlignment.Center;
     }
+
+    // 0.40.0: the review's supplier form, wider / narrower from either edge (it stays centred: both sides move)
+    private static double _reviewFormWidth = 640;
+
+    private void ResizeReviewForm(double delta)
+    {
+        var parent = ReviewFormHost.Parent as FrameworkElement;
+        double max = Math.Max(520, (parent?.ActualWidth ?? 1600) - 32);
+        _reviewFormWidth = Math.Clamp(ReviewFormHost.Width + 2 * delta, 520, max);
+        ReviewFormHost.Width = _reviewFormWidth;
+    }
+
+    private void OnReviewFormLeftDrag(object sender, DragDeltaEventArgs e) => ResizeReviewForm(-e.HorizontalChange);
+    private void OnReviewFormRightDrag(object sender, DragDeltaEventArgs e) => ResizeReviewForm(e.HorizontalChange);
 }

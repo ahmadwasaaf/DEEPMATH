@@ -314,6 +314,15 @@ public static partial class AnalysisMatcher
                             m.Note = "Analysis.NoteSavedTypo";
                             if (!r.Notes.Contains("account_near_saved")) r.Notes.Add("account_near_saved");
                         }
+                        // 0.40.0: an account made to look like a saved one (two characters apart, zeros added / dropped, or one
+                        // apart at another bank): the impostor's trick - blocked until checked with the supplier
+                        else if (LookalikeSaved(m.Supplier, r) is (int lb, string lsaved, string lread))
+                        {
+                            m.Note = "Analysis.NoteOtherBank";
+                            if (!r.Notes.Contains("account_lookalike")) r.Notes.Add("account_lookalike");
+                            if (!r.Conflicts.Any(c => c.Code == "account_lookalike"))
+                                r.Conflicts.Add(new AnalysisConflict("account_lookalike", $"{lread} ≈ {lsaved} (Banking Details {lb}, {Levenshtein(lread, lsaved)} character(s) apart)"));
+                        }
                         // a known name with an account at a bank it never used (another SWIFT bank code): the classic impostor
                         // pattern - always checked with the supplier before approving
                         else if (OtherBank(m.Supplier, r))
@@ -496,6 +505,33 @@ public static partial class AnalysisMatcher
             foreach (var k in AccountIdsIn(b.Text).Select(Clean))
                 foreach (var a in r.AccountIds.Select(Clean))
                     if (a != k && Math.Min(a.Length, k.Length) >= 8 && Levenshtein(a, k) == 1) return (b.Number, k);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 0.40.0: a saved account of the supplier that the account read imitates: at another bank one or two characters apart
+    /// or the same once its zeros are dropped (NRA15602002010590048206 / NRA156200201590048206); at the same bank only
+    /// zeros dropped / added. Null otherwise.
+    /// (One apart at the same bank is <see cref="NearDuplicateSaved"/>: more likely a typo.)
+    /// </summary>
+    public static (int Bank, string Saved, string Read)? LookalikeSaved(Party supplier, AnalysisResult r)
+    {
+        var readSwift = SwiftIn(r.Bank);
+        foreach (var b in supplier.Banks.Where(b => b.Text.Trim().Length > 0))
+        {
+            var savedSwift = SwiftIn(b.Text);
+            bool sameBank = readSwift.Length > 0 && savedSwift.Length > 0 && SameSwift(readSwift, savedSwift);
+            foreach (var k in AccountIdsIn(b.Text).Select(Clean))
+                foreach (var a in r.AccountIds.Select(Clean))
+                {
+                    if (a == k || Math.Min(a.Length, k.Length) < 8 || Math.Abs(a.Length - k.Length) > 3) continue;
+                    int d = Levenshtein(a, k);
+                    bool zeros = a.Replace("0", "") == k.Replace("0", "");
+                    // at the same bank, two accounts a digit or two apart are often the supplier's own (USD / EUR ...);
+                    // zeros dropped / added there, or any near copy at another bank, is not
+                    if ((!sameBank && (d <= 2 || (zeros && d <= 3))) || (sameBank && zeros && d is >= 2 and <= 3)) return (b.Number, k, a);
+                }
         }
         return null;
     }

@@ -272,4 +272,31 @@ public class AnalysisTests
         Assert.Equal(1, m.BankNumber);
         Assert.Contains("account_near_saved", r.Notes);
     }
+
+    [Fact]
+    public void An_account_made_to_look_like_a_saved_one_at_another_bank_is_blocked()
+    {
+        // the impostor's trick (made-up values): the saved account with two zeros dropped, at another bank and intermediary
+        var saved = Supplier("SUP-900", "DEMO PYRAMID TRADING CO LTD",
+            "Beneficiary Name: DEMO PYRAMID TRADING CO LTD\nAccount Number: NRA99902002010590041234\nSWIFT/BIC: DEMOCNBJ");
+        var r = AnalysisResult.Parse("""{"file":"x\\18000.png","name":"18000.png","ok":true,"amount":18000,"company_name":"DEMO PYRAMID TRADING CO., LTD.","bank_details":"Beneficiary Name: DEMO PYRAMID TRADING CO., LTD.\nAccount Number: NRA999200201590041234\nBeneficiary Bank SWIFT/BIC: OTHRCN2X","identifiers":{"account":["NRA999200201590041234"],"swift":["OTHRCN2X"]},"notes":[]}""")!;
+        var m = AnalysisMatcher.Match([r], [saved])[0];
+        Assert.Equal(AnalysisStatus.NewAccount, m.Status);
+        Assert.True(r.HasConflict);
+        Assert.Equal("account_lookalike", r.Conflicts[0].Code);
+        Assert.Contains("NRA99902002010590041234", r.Conflicts[0].Detail);
+        Assert.Contains("account_lookalike", r.Notes);
+    }
+
+    [Fact]
+    public void A_second_account_of_the_supplier_at_its_own_bank_is_not_a_lookalike()
+    {
+        // USD / EUR accounts a digit or two apart at the same bank: a new account, not an impostor
+        var saved = Supplier("SUP-901", "DEMO SISTER TRADING CO LTD",
+            "Beneficiary Name: DEMO SISTER TRADING CO LTD\nAccount Number: 7770001234501\nSWIFT/BIC: DEMOCNBJ");
+        var r = AnalysisResult.Parse("""{"file":"x\\5000.pdf","name":"5000.pdf","ok":true,"amount":5000,"company_name":"DEMO SISTER TRADING CO LTD","bank_details":"Beneficiary Name: DEMO SISTER TRADING CO LTD\nAccount Number: 7770001234612\nBeneficiary Bank SWIFT/BIC: DEMOCNBJ","identifiers":{"account":["7770001234612"],"swift":["DEMOCNBJ"]},"notes":[]}""")!;
+        var m = AnalysisMatcher.Match([r], [saved])[0];
+        Assert.Equal(AnalysisStatus.NewAccount, m.Status);
+        Assert.False(r.HasConflict);
+    }
 }
