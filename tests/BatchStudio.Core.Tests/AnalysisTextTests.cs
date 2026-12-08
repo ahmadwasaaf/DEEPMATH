@@ -109,4 +109,19 @@ public class CandidateTests
         Assert.Contains("- Extra characters read from the photo were removed", t);
         Assert.DoesNotContain("- ocr_clean_safe", t);
     }
+
+    [Fact]
+    public void The_report_is_in_stages_with_the_raw_text_first()
+    {
+        var r = AnalysisResult.Parse("""{"file":"x\\5000.jpg","name":"5000.jpg","ok":true,"amount":5000,"company_name":"DEMO CO","bank_details":"Account Number: 123","raw_text":"BENEFICIARY: DEMO CO\nA/C NO: 123","identifiers":{"account":["123"]},"notes":[],"seconds":2}""")!;
+        var t = AnalysisText.TextOf(r, "v", DateTime.Now, ["Status: New supplier"], ["Claude review: agrees (8.0 s)"], ["--- Banking details ---", "Account Number: 123"]);
+        int s1 = t.IndexOf("===== STAGE 1 - Raw text read by the engine (unchanged) =====\r\nBENEFICIARY: DEMO CO\r\nA/C NO: 123");
+        int s2 = t.IndexOf("===== STAGE 2 - Engine extraction =====");
+        int s3 = t.IndexOf("===== STAGE 3 - Engine checks and corrections =====");
+        int s4 = t.IndexOf("===== STAGE 4 - Claude review =====\r\nClaude review: agrees");
+        int s5 = t.IndexOf("===== STAGE 5 - Against the saved suppliers =====");
+        int s6 = t.IndexOf("===== STAGE 6 - Final data in the form =====");
+        Assert.True(s1 >= 0 && s1 < s2 && s2 < s3 && s3 < s4 && s4 < s5 && s5 < s6);
+        Assert.Contains("\"raw_text\": \"(stage 1)\"", t);          // not twice
+    }
 }

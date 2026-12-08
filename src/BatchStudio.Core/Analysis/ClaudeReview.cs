@@ -243,8 +243,10 @@ public sealed class ClaudeFinal
             if (isBankLine)
             {
                 var label = ClaudeReview.FieldLabel(x.Field);
+                var before = f.Bank;
                 f.Bank = BankLine(f.Bank, label, x);
-                f.Applied.Add($"Bank - {label}: {x.Kind} ({(x.Kind == "junk" ? "removed" : x.Document)})");
+                if (f.Bank != before)                             // 0.42.0: only what was really put in the form
+                    f.Applied.Add($"Bank - {label}: {x.Kind} ({(x.Kind == "junk" ? "removed" : x.Document)})");
                 continue;
             }
             if (x.Kind == "junk") continue;                       // a company detail is never removed by itself

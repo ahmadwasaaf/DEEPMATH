@@ -887,4 +887,12 @@
     <sys:String x:Key="Claude.NativeNotFound">not found online</sys:String>
     <sys:String x:Key="Claude.NativeDocument">from the document</sys:String>
     <sys:String x:Key="Claude.CategoryChosen">chosen by Claude</sys:String>
+    <!-- 0.42.0: Screenshot -->
+    <sys:String x:Key="Shot.Menu">Screenshot</sys:String>
+    <sys:String x:Key="Shot.Take">Take Screenshot</sys:String>
+    <sys:String x:Key="Shot.Select">Select Screenshot</sys:String>
+    <sys:String x:Key="Shot.Confirm">Take Screenshot?</sys:String>
+    <sys:String x:Key="Shot.Saved">Screenshot saved on the Desktop: {0}</sys:String>
+    <sys:String x:Key="Shot.Open">Open image</sys:String>
+    <sys:String x:Key="Shot.Hint">Drag to select an area  ·  Esc to cancel</sys:String>
 </ResourceDictionary>

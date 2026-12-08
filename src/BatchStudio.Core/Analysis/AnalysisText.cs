@@ -53,9 +53,16 @@ public static class AnalysisText
         ["verified_manually"] = "Banking details corrected by hand in DEEPMATH",
     };
 
-    /// <param name="review">What DEEPMATH's Review shows for this document (status, account, remarks, the conflict in full);
-    /// null outside the review.</param>
-    public static string TextOf(AnalysisResult r, string version, DateTime now, IReadOnlyList<string>? review = null)
+    /// <summary>
+    /// 0.42.0 - the diagnostic report in stages, so a mistake shows where it was made: 1 the text the engine read (unchanged),
+    /// 2 what it extracted, 3 its checks and corrections, 4 Claude's review, 5 against the saved suppliers, 6 the final data
+    /// in the form. The raw text stays in this local file only.
+    /// </summary>
+    /// <param name="review">What DEEPMATH's Review shows for this document (stage 5); null outside the review.</param>
+    /// <param name="claude">Claude's review (stage 4); null when not reviewed.</param>
+    /// <param name="final">What the form shows (stage 6); null outside the review.</param>
+    public static string TextOf(AnalysisResult r, string version, DateTime now, IReadOnlyList<string>? review = null,
+        IReadOnlyList<string>? claude = null, IReadOnlyList<string>? final = null)
     {
         var l = new List<string>
         {
@@ -66,6 +73,26 @@ public static class AnalysisText
             "",
         };
         if (!r.Ok) l.AddRange(["RESULT: NOT READ - " + (r.Error ?? ""), ""]);
+        static void Stage(List<string> l, int n, string title)
+        {
+            if (l.Count > 0 && l[^1].Length > 0) l.Add("");
+            l.Add($"===== STAGE {n} - {title} =====");
+        }
+        string raw = "";
+        if (r.RawJson.Length > 0)
+            try
+            {
+                using var doc = JsonDocument.Parse(r.RawJson);
+                if (doc.RootElement.TryGetProperty("raw_text", out var rt) && rt.ValueKind == JsonValueKind.String) raw = rt.GetString() ?? "";
+            }
+            catch (JsonException) { }
+        if (raw.Trim().Length > 0)
+        {
+            Stage(l, 1, "Raw text read by the engine (unchanged)");
+            l.Add(raw.TrimEnd());
+        }
+
+        Stage(l, 2, "Engine extraction");
         string D(string v) => string.IsNullOrWhiteSpace(v) ? "-" : v;
         l.Add("Amount (from file name): " + (r.Amount is decimal a ? a.ToString("0.##", CultureInfo.InvariantCulture) : "-"));
         if (r.DocumentAmount is decimal da)
@@ -86,7 +113,6 @@ public static class AnalysisText
             l.Add(""); l.Add("--- Identifiers (for matching) ---");
             foreach (var (k, v) in r.Ids) l.Add($"{k}: {string.Join(", ", v)}");
         }
-        foreach (var c in r.Conflicts) { l.Add(""); l.Add($"CONFLICT {c.Code}: {c.Detail}"); }
         if (r.Candidates.Count > 0)
         {
             l.Add(""); l.Add("--- Unverified bank candidates (never chosen automatically) ---");
@@ -97,11 +123,15 @@ public static class AnalysisText
             l.Add(""); l.Add("--- This payment only (not saved with the supplier) ---");
             l.AddRange(r.TransactionNotes.Select(t => "- " + t));
         }
-        if (r.Notes.Any(n => n != "ocr_clean_safe"))
+
+        Stage(l, 3, "Engine checks and corrections");
+        foreach (var c in r.Conflicts) { l.Add($"CONFLICT {c.Code}: {c.Detail}"); l.Add(""); }
+        if (r.Notes.Any(x => x != "ocr_clean_safe"))
         {
-            l.Add(""); l.Add("--- Remarks ---");
-            foreach (var x in r.Notes.Where(n => n != "ocr_clean_safe"))   // a marker for the tick, not a remark
+            l.Add("--- Remarks ---");
+            foreach (var x in r.Notes.Where(x => x != "ocr_clean_safe"))   // a marker for the tick, not a remark
                 l.Add("- " + (Notes.TryGetValue(x, out var t) ? t : x));
+            l.Add("");
         }
         // what the engine changed and the result of its checks (only in the engine's own line)
         if (r.RawJson.Length > 0)
@@ -116,25 +146,37 @@ public static class AnalysisText
                     if (v16.TryGetProperty("checks", out var ck) && ck.ValueKind == JsonValueKind.Object)
                         foreach (var p in ck.EnumerateObject())
                             lines.Add($"- check {p.Name}: {(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString())}");
-                    if (lines.Count > 0) { l.Add(""); l.Add("--- What the engine did ---"); l.AddRange(lines); }
+                    if (lines.Count > 0) { l.Add("--- What the engine did ---"); l.AddRange(lines); l.Add(""); }
                 }
             }
             catch (JsonException) { }
+        l.Add("Time: " + r.Seconds.ToString("0.##", CultureInfo.InvariantCulture) + "s");
+
+        if (claude is { Count: > 0 })
+        {
+            Stage(l, 4, "Claude review");
+            l.AddRange(claude);
+        }
         if (review is { Count: > 0 })
         {
-            l.Add(""); l.Add("--- What DEEPMATH shows in Review ---");
+            Stage(l, 5, "Against the saved suppliers");
+            l.Add("--- What DEEPMATH shows in Review ---");
             l.AddRange(review);
         }
-        l.Add("");
-        l.Add("Time: " + r.Seconds.ToString("0.##", CultureInfo.InvariantCulture) + "s");
-        // the engine's answer exactly as it came (every key, even the ones no line above shows)
+        if (final is { Count: > 0 })
+        {
+            Stage(l, 6, "Final data in the form");
+            l.AddRange(final);
+        }
+        // the engine's answer exactly as it came (every key; the raw text is stage 1)
         if (r.RawJson.Length > 0)
         {
             l.Add(""); l.Add("--- Engine output (as returned) ---");
             try
             {
-                using var doc = JsonDocument.Parse(r.RawJson);
-                l.Add(JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
+                var node = System.Text.Json.Nodes.JsonNode.Parse(r.RawJson);
+                if (node is System.Text.Json.Nodes.JsonObject o && o.ContainsKey("raw_text")) o["raw_text"] = "(stage 1)";
+                l.Add(node!.ToJsonString(new JsonSerializerOptions
                 {
                     WriteIndented = true,
                     Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -146,7 +188,8 @@ public static class AnalysisText
     }
 
     /// <summary>Writes "&lt;document name&gt;.txt" in <paramref name="folder"/> (" (2)" when taken); returns its path.</summary>
-    public static string Export(AnalysisResult r, string version, string folder, IReadOnlyList<string>? review = null)
+    public static string Export(AnalysisResult r, string version, string folder, IReadOnlyList<string>? review = null,
+        IReadOnlyList<string>? claude = null, IReadOnlyList<string>? final = null)
     {
         Directory.CreateDirectory(folder);
         var stem = Path.GetFileNameWithoutExtension(r.FileName.Length > 0 ? r.FileName : r.File);
@@ -154,7 +197,7 @@ public static class AnalysisText
         if (stem.Length == 0) stem = "document";
         var path = Path.Combine(folder, stem + ".txt");
         for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, $"{stem} ({i}).txt");
-        File.WriteAllText(path, TextOf(r, version, DateTime.Now, review), new UTF8Encoding(true));
+        File.WriteAllText(path, TextOf(r, version, DateTime.Now, review, claude, final), new UTF8Encoding(true));
         return path;
     }
 }

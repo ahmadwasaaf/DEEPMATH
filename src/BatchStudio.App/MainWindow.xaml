@@ -26,7 +26,22 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
 
-    <Grid>
+    <!-- 0.42.0: the screenshot host - AppRoot is what a screenshot shows; the veil and the toast sit above it -->
+    <Grid x:Name="ScreenshotHost">
+    <Grid x:Name="AppRoot" Background="Transparent">
+        <Grid.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="{DynamicResource Shot.Menu}">
+                    <MenuItem.Icon><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE722;" /></MenuItem.Icon>
+                    <MenuItem Header="{DynamicResource Shot.Take}" Click="OnTakeScreenshot">
+                        <MenuItem.Icon><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE7F4;" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="{DynamicResource Shot.Select}" Click="OnSelectScreenshot">
+                        <MenuItem.Icon><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xF407;" /></MenuItem.Icon>
+                    </MenuItem>
+                </MenuItem>
+            </ContextMenu>
+        </Grid.ContextMenu>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="240" />
             <ColumnDefinition Width="*" />
@@ -182,5 +197,26 @@
                 <TextBlock Grid.Row="3" Text="DEEPMATH · Secure mode" Foreground="#66FFFFFF" FontSize="11" HorizontalAlignment="Center" Margin="0,0,0,18" />
             </Grid>
         </Grid>
+    </Grid>
+
+    <!-- 0.42.0: Select Screenshot - a light white veil with the selected area clear, a cross cursor -->
+    <Canvas x:Name="ShotVeil" Visibility="Collapsed" Background="Transparent" Cursor="Cross"
+            MouseLeftButtonDown="OnVeilDown" MouseMove="OnVeilMove" MouseLeftButtonUp="OnVeilUp">
+        <Path x:Name="ShotShade" Fill="#66FFFFFF" />
+        <Rectangle x:Name="ShotFrame" Stroke="#2F6FEB" StrokeThickness="1.5" StrokeDashArray="4 3" Visibility="Collapsed" />
+        <Border x:Name="ShotHint" Canvas.Left="0" Canvas.Top="16" Padding="14,7" CornerRadius="8" Background="#E6202020">
+            <TextBlock Text="{DynamicResource Shot.Hint}" Foreground="White" FontSize="12.5" />
+        </Border>
+    </Canvas>
+
+    <!-- 0.42.0: "saved on the Desktop" for a few seconds, with Open -->
+    <Border x:Name="ShotToast" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28"
+            Padding="16,10" CornerRadius="10" Background="#F0202020" BorderBrush="#33FFFFFF" BorderThickness="1">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE73E;" Foreground="#4CC26B" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <TextBlock x:Name="ShotToastText" Foreground="White" FontSize="12.5" VerticalAlignment="Center" />
+            <Button Content="{DynamicResource Shot.Open}" Margin="14,0,0,0" Padding="12,4" Click="OnOpenScreenshot" />
+        </StackPanel>
+    </Border>
     </Grid>
 </Window>

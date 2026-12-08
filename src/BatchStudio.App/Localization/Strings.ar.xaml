@@ -887,4 +887,12 @@
     <sys:String x:Key="Claude.NativeNotFound">مالقاهوش أونلاين</sys:String>
     <sys:String x:Key="Claude.NativeDocument">من المستند</sys:String>
     <sys:String x:Key="Claude.CategoryChosen">اختيار Claude</sys:String>
+    <!-- 0.42.0: Screenshot -->
+    <sys:String x:Key="Shot.Menu">لقطة شاشة</sys:String>
+    <sys:String x:Key="Shot.Take">لقطة للبرنامج كله</sys:String>
+    <sys:String x:Key="Shot.Select">تحديد جزء من الشاشة</sys:String>
+    <sys:String x:Key="Shot.Confirm">تاخد اللقطة؟</sys:String>
+    <sys:String x:Key="Shot.Saved">اتحفظت اللقطة على سطح المكتب: {0}</sys:String>
+    <sys:String x:Key="Shot.Open">افتح الصورة</sys:String>
+    <sys:String x:Key="Shot.Hint">اسحب عشان تحدد الجزء  ·  Esc للإلغاء</sys:String>
 </ResourceDictionary>

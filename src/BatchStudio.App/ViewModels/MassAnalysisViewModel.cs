@@ -398,7 +398,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     private string AccountCurrency() =>
         Regex.Match(Result.Bank, @"(?im)^Currency:\s*([A-Z]{3})") is { Success: true } m ? m.Groups[1].Value : "-";
 
-    /// <summary>The row as the Review shows it, for the text export (status, supplier, account, amount, remarks in full).</summary>
+    /// <summary>The row as the Review shows it (stage 5 of the report): status, supplier, account, the saved data, remarks.</summary>
     public List<string> ReviewLines()
     {
         var l = new List<string>
@@ -409,25 +409,84 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             "Amount: " + (AmountText.Length > 0 ? AmountText : "-"),
             "Ticked: " + (Include ? "yes" : "no - " + UntickReason),
         };
-        if (Review is { Ok: true } rv)
+        // 0.42.0: the document against the saved account
+        if (SavedBankText.Length > 0)
         {
-            l.Add("Claude review: " + (OpenFindings == 0 ? "agrees" : OpenFindings + " difference(s)")
-                  + (CoveredFindings > 0 ? $", {CoveredFindings} already saved" : "") + $" ({rv.Seconds:0.0} s)");
-            l.AddRange(rv.Findings.Select(f => $"• {ClaudeReview.FieldLabel(f.Field)} ({f.Kind}, {f.Confidence}{(IsCovered(f) ? ", already saved" : "")}): document \"{f.Document}\" - engine \"{f.Engine}\""
-                                                 + (f.Note.Length > 0 ? " - " + f.Note : "")));
-            if (rv.Research.Count > 0)
-            {
-                l.Add("Claude online research (new supplier):");
-                l.AddRange(rv.Research.Select(x => $"• {x.Field} ({(x.IsSuggestion ? "suggested translation" : "online")}): {x.Value}" + (x.Url.Length > 0 ? " - " + x.Url : "")));
-            }
+            l.Add($"Saved account compared: Banking Details {CompareBank ?? 1}");
+            if (BankCompare is { HasChanged: true } bc)
+                l.AddRange(bc.Changed.Select(c => $"• changed - {c.Document.Label}: saved \"{c.Saved.Value}\" - document \"{c.Document.Value}\""));
+            if (BankCompare is { HasAdded: true } ba)
+                l.AddRange(ba.Added.Select(x => $"• new line - {x.Raw}"));
+            if (BankCompare == null) l.Add("• the document's bank lines are all in the saved account");
+            if (IntermediaryConfirmed) l.Add("• intermediary SWIFT = the saved one");
         }
-        else if (Review is { Ok: false } bad) l.Add("Claude review: not reviewed (" + bad.Error + ")");
+        if (InfoToAdd.Count > 0) l.Add("Empty saved fields filled on Approve all: " + string.Join(", ", InfoToAdd.Select(x => x.Header)));
         var remarks = RemarkList();
         if (remarks.Count > 0)
         {
             l.Add(HasConflict ? "Conflict (as in the red box):" : "Remarks:");
             l.AddRange(remarks.Select(r => "• " + r));
         }
+        return l;
+    }
+
+    /// <summary>0.42.0: Claude's review (stage 4 of the report).</summary>
+    public List<string> ClaudeLines()
+    {
+        var l = new List<string>();
+        if (Review is { Ok: true } rv)
+        {
+            l.Add("Claude review: " + (OpenFindings == 0 ? "agrees" : OpenFindings + " difference(s)")
+                  + (CoveredFindings > 0 ? $", {CoveredFindings} already saved" : "") + $" ({rv.Seconds:0.0} s)");
+            if (rv.Summary.Length > 0) l.Add(rv.Summary);
+            l.AddRange(rv.Findings.Select(f => $"• {ClaudeReview.FieldLabel(f.Field)} ({f.Kind}, {f.Confidence}{(IsCovered(f) ? ", already saved" : "")}): document \"{f.Document}\" - engine \"{f.Engine}\""
+                                                 + (f.Note.Length > 0 ? " - " + f.Note : "")));
+            if (rv.Research.Count > 0)
+            {
+                l.Add("Claude online research (new supplier):");
+                l.AddRange(rv.Research.Select(x => $"• {x.Field} ({x.Source.Replace('_', ' ')}): {x.Value}" + (x.Url.Length > 0 ? " - " + x.Url : "")
+                                                   + (x.Note.Length > 0 ? " - " + x.Note : "")));
+            }
+        }
+        else if (Review is { Ok: false } bad) l.Add("Claude review: not reviewed (" + bad.Error + ")");
+        return l;
+    }
+
+    /// <summary>0.42.0: the data the form shows for this document (stage 6 of the report).</summary>
+    public List<string> FinalLines()
+    {
+        var l = new List<string>();
+        string bank;
+        if (Draft != null)
+        {
+            l.Add("New supplier as saved in the form:");
+            l.AddRange(Draft.Values.Where(kv => kv.Value.Trim().Length > 0).Select(kv => $"{kv.Key}: {kv.Value}"));
+            return l;
+        }
+        if (IsNewSupplier && ClaudeFinal is { } fin)
+        {
+            l.Add("Supplier name: " + (SupplierName.Length > 0 ? SupplierName : Result.CompanyName));
+            l.Add("Chinese / local name: " + (fin.LocalName.Length > 0 ? fin.LocalName : "-") + (fin.NativeSource.Length > 0 ? $"  [{fin.NativeSource.Replace('_', ' ')}]" : ""));
+            l.Add("Company address: " + (fin.Address.Length > 0 ? fin.Address : "-"));
+            if (fin.Category.Length > 0) l.Add("Category: " + fin.Category);
+            l.Add("Company's Activities:");
+            l.Add(fin.Activity.Length > 0 ? fin.Activity : "-");
+            bank = fin.Bank;
+        }
+        else if (SavedBankText.Length > 0)
+        {
+            l.Add($"Saved supplier {Match.Supplier?.Id} - Banking Details {CompareBank ?? 1}"
+                  + (BankCompare != null ? " (with the document's new / changed lines, green in the form until Save)" : ""));
+            bank = BankCompare != null ? SupplierEnrichment.Merge(SavedBankText, BankCompare) : SavedBankText;
+        }
+        else
+        {
+            l.Add("Supplier name: " + (SupplierName.Length > 0 ? SupplierName : Result.CompanyName));
+            bank = Result.Bank;
+        }
+        l.Add("");
+        l.Add("--- Banking details ---");
+        l.Add(bank.Trim().Length > 0 ? bank : "(none)");
         return l;
     }
 
@@ -934,7 +993,7 @@ public sealed partial class MassInvoiceViewModel
         var failed = new List<string>();
         foreach (var i in items.Distinct())
         {
-            try { written.Add(Path.GetFileName(BatchStudio.Core.Analysis.AnalysisText.Export(i.Result, _engineVersion, desktop, i.ReviewLines()))); }
+            try { written.Add(Path.GetFileName(BatchStudio.Core.Analysis.AnalysisText.Export(i.Result, _engineVersion, desktop, i.ReviewLines(), i.ClaudeLines(), i.FinalLines()))); }
             catch (Exception ex) { failed.Add(i.FileName + " — " + ex.Message); }
         }
         ReviewNote = written.Count == 1 ? Loc.F("Analysis.TextSaved", written[0]) : written.Count > 1 ? Loc.F("Analysis.TextsSaved", written.Count) : "";
