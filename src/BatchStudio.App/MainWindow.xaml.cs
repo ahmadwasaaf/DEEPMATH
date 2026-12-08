@@ -168,7 +168,8 @@ public partial class MainWindow : Window
     /// <summary>The veil over everything but <paramref name="hole"/> (the area being selected stays clear).</summary>
     private void SetShade(Rect? hole)
     {
-        var all = new RectangleGeometry(new Rect(0, 0, Math.Max(1, ShotVeil.ActualWidth), Math.Max(1, ShotVeil.ActualHeight)));
+        // 0.43.0: the window's size (the veil is not laid out yet when it opens: it must cover everything at once)
+        var all = new RectangleGeometry(new Rect(0, 0, Math.Max(1, AppRoot.ActualWidth), Math.Max(1, AppRoot.ActualHeight)));
         if (hole is not { } h || h.Width < 1 || h.Height < 1) { ShotShade.Data = all; return; }
         ShotShade.Data = new GeometryGroup { FillRule = FillRule.EvenOdd, Children = { all, new RectangleGeometry(h) } };
     }

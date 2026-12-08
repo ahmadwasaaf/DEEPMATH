@@ -1,4 +1,5 @@
 <UserControl x:Class="BatchStudio.App.Views.MassInvoiceView"
+             PreviewMouseLeftButtonDown="OnClearReviewSelection"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:svc="clr-namespace:BatchStudio.App.Services"
@@ -383,7 +384,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="{StaticResource Analysis.ColFile}" HeaderTemplate="{StaticResource CenterHeader}" Width="150">
+                            <DataGridTemplateColumn Header="{StaticResource Analysis.ColFile}" HeaderTemplate="{StaticResource CenterHeader}" Width="172">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <!-- click: opens the document; a packaged one shows a small green "Moved" beside its name -->
@@ -401,6 +402,22 @@
                                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrandSoftBrush}" />
                                                                 <Setter TargetName="Ic" Property="Foreground" Value="{DynamicResource BrandBrush}" />
                                                                 <Setter TargetName="Ic" Property="Opacity" Value="1" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                            <!-- 0.43.0: Claude's final reading, "Claude <name>.txt" on the Desktop -->
+                                            <Button Command="{Binding ExportClaudeCommand}" ToolTip="{DynamicResource Claude.ExportTip}" Cursor="Hand" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                    Visibility="{Binding HasClaudeExport, Converter={StaticResource BoolToVis}}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="Bd" Width="20" Height="20" CornerRadius="5" Background="Transparent">
+                                                            <TextBlock Text="&#x2733;" FontSize="12" FontWeight="Bold" Foreground="#D97757" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="#33D97757" />
                                                             </Trigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>

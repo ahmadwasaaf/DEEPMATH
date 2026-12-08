@@ -340,6 +340,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ReviewText));
         OnPropertyChanged(nameof(HasReviewText));
         OnPropertyChanged(nameof(ReviewHasFindings));
+        OnPropertyChanged(nameof(HasClaudeExport));
         OnPropertyChanged(nameof(SwiftNeedsCheck));
         // banking details Claude reads differently: never ticked by itself (the user compares and ticks)
         if ((ReviewHolds || ClaudeFilled) && Include) SetInclude(false);
@@ -567,6 +568,11 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     [RelayCommand]
     private async Task ExportText() => await _owner.ExportTextAsync([this]);
 
+    /// <summary>0.43.0: "Claude &lt;file&gt;.txt" from the row (next to the engine's arrow).</summary>
+    [RelayCommand]
+    private void ExportClaude() => _owner.ExportClaudeFrom(this);
+    public bool HasClaudeExport => Review is { Ok: true };
+
     [RelayCommand]
     private void OpenFile()
     {
@@ -680,7 +686,8 @@ public sealed partial class MassInvoiceViewModel
                     () => Loc.F("Analysis.Packaged", PackageFile(item)), Open, item.MovedTo != null);
                 form.Info = Loc.F("Analysis.MisreadInForm", item.Result.AccountIds.FirstOrDefault() ?? "", near);
             }
-            else form.SetReviewHeader(item.FileName, "", "", null, null, Open, false);
+            // 0.43.0: the engine's export arrow on every review form (next to Claude's icon)
+            else form.SetReviewHeader(item.FileName, "", "", async () => await ExportTextAsync([item]) ?? "", null, Open, false);
         }
         else
         {
@@ -764,6 +771,12 @@ public sealed partial class MassInvoiceViewModel
     }
 
     /// <summary>0.40.0: "Claude &lt;file&gt;.txt" on the Desktop: what Claude finally approved, next to the engine's export.</summary>
+    internal void ExportClaudeFrom(AnalysisItemViewModel item)
+    {
+        try { ExportClaude(item); }
+        catch (Exception ex) { ReviewNote = ex.Message; }
+    }
+
     private string ExportClaude(AnalysisItemViewModel item)
     {
         if (item.Review is not { Ok: true } rv) return "";

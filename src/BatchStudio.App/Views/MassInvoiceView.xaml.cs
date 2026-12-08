@@ -126,4 +126,14 @@ public partial class MassInvoiceView : UserControl
 
     private void OnReviewFormLeftDrag(object sender, DragDeltaEventArgs e) => ResizeReviewForm(-e.HorizontalChange);
     private void OnReviewFormRightDrag(object sender, DragDeltaEventArgs e) => ResizeReviewForm(e.HorizontalChange);
+
+    /// <summary>0.43.0: a click outside the review's rows (an empty place) clears their selection; Ctrl / Shift keep it.</summary>
+    private void OnClearReviewSelection(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (ReviewGrid.SelectedItems.Count == 0 || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None) return;
+        DependencyObject? d = e.OriginalSource as DependencyObject;
+        while (d != null && d is not DataGridRow && d is not System.Windows.Controls.Primitives.ButtonBase && d is not ScrollBar)
+            d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        if (d == null) ReviewGrid.UnselectAll();
+    }
 }

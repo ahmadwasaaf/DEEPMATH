@@ -127,6 +127,8 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     partial void OnSubtitleChanged(string value) => OnPropertyChanged(nameof(HasSubtitle));
     partial void OnBannerChanged(string value) => OnPropertyChanged(nameof(HasBanner));
     partial void OnFileNameChanged(string value) => OnPropertyChanged(nameof(HasFileName));
+    /// <summary>0.43.0: Package only where the review offers it (the export arrow shows on every review form).</summary>
+    [ObservableProperty] private bool _showPackage;
     private Func<Task<string>>? _export;
     private Func<string>? _package;
     private Action? _openFile;
@@ -142,6 +144,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         _package = package;
         _openFile = openFile;
         ShowReviewTools = export != null;
+        ShowPackage = package != null;
         IsPackaged = packaged;
         Info = "";
         SetClaudeReview(null, null);

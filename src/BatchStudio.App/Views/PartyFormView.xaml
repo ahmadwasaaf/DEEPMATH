@@ -99,7 +99,7 @@
                 <Button DockPanel.Dock="Right" Command="{Binding PackageCommand}" Padding="10,5" Margin="8,0,0,0" VerticalAlignment="Center"
                         ToolTip="{DynamicResource Analysis.PackageTip}" ToolTipService.ShowOnDisabled="True"
                         IsEnabled="{Binding IsPackaged, Converter={StaticResource InverseBool}}"
-                        Visibility="{Binding ShowReviewTools, Converter={StaticResource BoolToVis}}">
+                        Visibility="{Binding ShowPackage, Converter={StaticResource BoolToVis}}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center">
                             <TextBlock.Style>
