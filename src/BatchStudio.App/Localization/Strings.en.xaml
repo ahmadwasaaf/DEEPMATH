@@ -822,6 +822,10 @@
     <sys:String x:Key="Claude.RowAgrees">Claude: agrees with the engine ✓</sys:String>
     <sys:String x:Key="Claude.RowFindings">Claude: {0} difference(s) - open the supplier to see them</sys:String>
     <sys:String x:Key="Claude.WhyHeld">held: Claude read the banking details differently - compare in the supplier form</sys:String>
+    <sys:String x:Key="Claude.ReviewSelected">Review with Claude</sys:String>
+    <sys:String x:Key="Claude.Busy">Claude is still reviewing - try again when it is done</sys:String>
+    <sys:String x:Key="Claude.CompanyClosed">⚠ The company may be closed: its registration status is "{0}" - check it before paying</sys:String>
+    <sys:String x:Key="Claude.WhyClosed">Held: Claude found the company's registration status is not active - check it before paying</sys:String>
     <sys:String x:Key="Claude.NotInstalled">Claude Code is not installed on this computer - Claude review skipped</sys:String>
     <sys:String x:Key="Claude.Progress">Claude is reviewing {0} / {1} …</sys:String>
     <sys:String x:Key="Claude.Unavailable">Claude review stopped: {0}</sys:String>

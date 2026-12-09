@@ -60,6 +60,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
                                      .Concat(Result.Notes.Where(n => n == "bank_name_from_saved" && Match.Status != AnalysisStatus.Matched)) // 0.34.0: a new supplier / account whose bank name is not in the document
                                      .Concat(ReviewHolds ? new[] { "claude_review" } : Array.Empty<string>())
                                      .Concat(ClaudeFilled ? new[] { "claude_filled" } : Array.Empty<string>())
+                                     .Concat(CompanyMayBeClosed ? new[] { "company_closed" } : Array.Empty<string>())   // 0.45.0
                                      .Concat(BankCompare is { HasChanged: true } ? new[] { "bank_changed" }
                                            : BankCompare is { HasAdded: true } ? new[] { "bank_lines_new" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
 
@@ -297,6 +298,9 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     private int CoveredFindings => Review is { Ok: true } r ? r.Findings.Count(IsCovered) : 0;
 
     /// <summary>A sure banking difference that the saved data does not already have: the row waits for the user.</summary>
+    /// <summary>0.45.0: Claude's research found the company deregistered / revoked / lapsed: checked before paying.</summary>
+    public bool CompanyMayBeClosed => !_claudeDecided && Review is { Ok: true, ClosedStatus: not null };
+
     public bool ReviewHolds => !_claudeDecided && Review is { Ok: true } r && r.Findings.Any(f => f.IsRouting && f.IsSure && !IsCovered(f));
 
     // ------------------------------------------------------------------ 0.40.0: a new supplier as Claude approves it
@@ -347,8 +351,12 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ReviewHasFindings));
         OnPropertyChanged(nameof(HasClaudeExport));
         OnPropertyChanged(nameof(SwiftNeedsCheck));
+        OnPropertyChanged(nameof(Remarks));
+        OnPropertyChanged(nameof(ShortRemarks));
+        OnPropertyChanged(nameof(HasRemarks));
+        OnPropertyChanged(nameof(ShowShortRemarks));
         // banking details Claude reads differently: never ticked by itself (the user compares and ticks)
-        if ((ReviewHolds || ClaudeFilled) && Include) SetInclude(false);
+        if ((ReviewHolds || ClaudeFilled || CompanyMayBeClosed) && Include) SetInclude(false);
         OnPropertyChanged(nameof(UntickReason));
         Changed();
     }
@@ -367,6 +375,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             if (Result.AltBanks.Count > 0) list.Add(Loc.F("Analysis.AltAccounts", Result.AltBanks.Count));
             return list.Distinct().ToList();
         }
+        if (Review is { Ok: true, ClosedStatus: { } cs })
+            list.Add(Loc.F("Claude.CompanyClosed", cs.Value) + (cs.Url.Length > 0 ? " (" + cs.Url + ")" : ""));
         if (Match.Note.Length > 0 && !(Match.Note == "Analysis.NoteNoAmount" && Amount != null)) list.Add(Loc.T(Match.Note));
         // 0.38.0: the document against the saved supplier
         if (BankCompare is { HasChanged: true } bc) list.Add(Loc.F("Enrich.RowChanged", CompareBank ?? 1, string.Join(", ", bc.Changed.Select(c => c.Document.Label))));
@@ -543,6 +553,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             if (Amount == null) return Loc.T("Analysis.WhyNoAmount");
             if (SupplierName.Trim().Length == 0) return Loc.T("Analysis.WhyNoName");
             var hold = HoldingNotes.ToList();
+            if (hold.Contains("company_closed")) return Loc.T("Claude.WhyClosed");
             if (hold.Count == 1 && hold[0] == "claude_review") return Loc.T("Claude.WhyHeld");
             if (hold.Count == 1 && hold[0] == "claude_filled") return Loc.T("Claude.WhyFilled");
             if (hold.Count == 2 && hold.Contains("claude_review") && hold.Contains("claude_filled")) return Loc.T("Claude.WhyFilled");
@@ -843,7 +854,10 @@ public sealed partial class MassInvoiceViewModel
             foreach (var a in fin.Applied) sb.AppendLine("• " + a);
         }
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        var path = Path.Combine(desktop, "Claude " + Path.GetFileNameWithoutExtension(item.FileName) + ".txt");
+        var stem = "Claude " + Path.GetFileNameWithoutExtension(item.FileName);
+        foreach (var c in Path.GetInvalidFileNameChars()) stem = stem.Replace(c, '_');
+        var path = Path.Combine(desktop, stem + ".txt");
+        for (int n = 2; File.Exists(path); n++) path = Path.Combine(desktop, $"{stem} ({n}).txt");   // 0.45.0: never over another one
         File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(false));
         ReviewNote = Loc.F("Claude.ExportSaved", Path.GetFileName(path));
         return ReviewNote;
@@ -1153,10 +1167,20 @@ public sealed partial class MassInvoiceViewModel
     /// the review can be used meanwhile. Differences are shown on the row and in the supplier's form; banking ones keep the
     /// row unticked; each disagreement is kept in the engine folder's REVIEWS. Claude never changes a value by itself.
     /// </summary>
-    private async Task ReviewWithClaudeAsync()
+    /// <summary>0.45.0: right-click › Review with Claude: the chosen rows only, reviewed and researched online even when
+    /// the supplier is known and all its bank lines are saved (the speed rule skips those).</summary>
+    public async Task ReviewSelectedWithClaudeAsync(IReadOnlyList<AnalysisItemViewModel> items)
     {
-        if (!Main.Settings.ClaudeReview) return;
-        var todo = ReviewItems.Where(i => i.NeedsClaude).ToList();
+        var list = items.Distinct().Where(i => ReviewItems.Contains(i) && !i.Reviewing).ToList();
+        if (list.Count == 0) return;
+        if (_claudeCts != null) { ClaudeStatus = Loc.T("Claude.Busy"); return; }
+        await ReviewWithClaudeAsync(list);
+    }
+
+    private async Task ReviewWithClaudeAsync(IReadOnlyList<AnalysisItemViewModel>? only = null)
+    {
+        if (!Main.Settings.ClaudeReview && only == null) return;
+        var todo = only?.ToList() ?? ReviewItems.Where(i => i.NeedsClaude).ToList();
         if (todo.Count == 0) return;
         var claude = ClaudeReviewer.Find();
         if (claude == null) { ClaudeStatus = Loc.T("Claude.NotInstalled"); return; }
@@ -1173,7 +1197,7 @@ public sealed partial class MassInvoiceViewModel
                 if (!ReviewItems.Contains(i)) continue;
                 ClaudeStatus = Loc.F("Claude.Progress", ++done, todo.Count);
                 // 0.39.0: a new supplier is also researched online (its details only, never banking data)
-                bool research = Main.Settings.ClaudeResearch && i.IsNewSupplier && !i.IsTestDocument;
+                bool research = Main.Settings.ClaudeResearch && (i.IsNewSupplier || only != null) && !i.IsTestDocument;
                 if (research) ClaudeStatus = Loc.F("Claude.ProgressResearch", done, todo.Count);
                 var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token, research,
                     research ? _categories.Select(c => c.Text).ToList() : null);

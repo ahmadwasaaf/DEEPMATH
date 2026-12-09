@@ -170,4 +170,19 @@ public class ClaudeReviewTests
         Assert.Contains("former", ClaudeReview.ResearchPrompt("document.png"));
         Assert.Contains("translations", ClaudeReview.Prompt("document.png"));
     }
+
+    [Fact]
+    public void A_company_not_active_in_the_registry_is_reported()
+    {
+        var rv = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":["
+            + "{\"field\":\"status\",\"value\":\"Lapsed\",\"source\":\"registry\",\"url\":\"https://example.org/x\"}]}");
+        Assert.NotNull(rv.ClosedStatus);
+        Assert.Equal("Lapsed", rv.ClosedStatus!.Value);
+        Assert.True(ClaudeReview.IsClosedStatus("注销"));
+        Assert.False(ClaudeReview.IsClosedStatus("active"));
+        Assert.False(ClaudeReview.IsClosedStatus("存续"));
+        var ok = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":[{\"field\":\"status\",\"value\":\"active\",\"source\":\"registry\"}]}");
+        Assert.Null(ok.ClosedStatus);
+        Assert.Contains("deregistered", ClaudeReview.ResearchPrompt("document.png"));
+    }
 }

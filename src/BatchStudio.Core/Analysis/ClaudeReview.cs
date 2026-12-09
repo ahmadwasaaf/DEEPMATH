@@ -27,6 +27,8 @@ public sealed class ReviewResult
     public bool Ok => Error == null;
     /// <summary>A sure difference in the banking details: the row waits for the user.</summary>
     public bool HoldsBank => Ok && Findings.Any(f => f.IsRouting && f.IsSure);
+    /// <summary>0.45.0: the registry (or a directory) says the company is deregistered / revoked / lapsed / dissolved.</summary>
+    public ResearchItem? ClosedStatus => Research.FirstOrDefault(x => x.Field == "status" && ClaudeReview.IsClosedStatus(x.Value));
     /// <summary>0.39.0: what Claude found online for a new supplier (never banking data).</summary>
     public List<ResearchItem> Research { get; init; } = [];
     /// <summary>0.44.0: English translations of the document's notes written in Chinese (label, translation).</summary>
@@ -77,6 +79,8 @@ public static class ClaudeReview
                            directory / its website). When sources disagree, give the registry's and name the other in
                            "note". A name that belongs to a FORMER name of the company is NOT its native_name: leave
                            native_name out and say the former names (English and Chinese) in the activities paragraph.
+                           Say in "note" how the English name was linked to it: a source that gives both names, or
+                           only the translation and the city (then "confirmed" is false).
                            Only when nothing is found, give your closest translation with source "suggested_translation".
            - address     : the company's full address, ONLY when the document gives none. Its supplier pages on
                            Made-in-China / Alibaba / 1688 often give the factory's full address (street and number).
@@ -85,6 +89,10 @@ public static class ClaudeReview
                            When no activity is found, write it from the registry facts (company type, place and date
                            of incorporation, registration number, status) and say its products are not known.
            - contact     : phone numbers / e-mail / website found online.
+           - status      : its registration status as the registry (or a directory) gives it: active, or the word it
+                           uses when it is not (deregistered, revoked, cancelled, dissolved, lapsed, struck off), with
+                           the source; when sources disagree, give the one that is not active and say the other in "note".
+                           Leave it out when no source gives a status.
            - category    : from the products it really makes or sells (its store pages, trade records), not from
                            the words of its name: the MOST SPECIFIC category of the list below that fits, copied
                            exactly (salon / barber chairs: the salon equipment one, not furniture). When the products
@@ -94,7 +102,7 @@ public static class ClaudeReview
            "confirmed": true only when an official registry gives it, or two independent sources agree and none
            contradicts it; false for a single directory, sources that disagree (two founding years ...), or a guess.
            Add to the same JSON object:
-           "research":[{"field":"native_name|address|activities|contact|category","value":"...","source":"registry|online|suggested_translation","confirmed":true|false,"url":"page used","note":"..."}]
+           "research":[{"field":"native_name|address|activities|contact|category|status","value":"...","source":"registry|online|suggested_translation","confirmed":true|false,"url":"page used","note":"..."}]
         """ + (categories is { Count: > 0 } ? "\n           Categories:\n" + string.Join("\n", categories.Select(c => "             - " + c)) + "\n" : "");
 
     public static string Prompt(string documentFile) => $$"""
@@ -185,7 +193,7 @@ public static class ClaudeReview
                 {
                     string S(string k) => f[k]?.ToString().Trim() ?? "";
                     var field = S("field").ToLowerInvariant();
-                    if (field is not ("native_name" or "address" or "activities" or "contact" or "category") || S("value").Length == 0) continue;
+                    if (field is not ("native_name" or "address" or "activities" or "contact" or "category" or "status") || S("value").Length == 0) continue;
                     if (IsBankField(field)) continue;
                     var src = S("source").ToLowerInvariant() switch { "suggested_translation" => "suggested_translation", "registry" => "registry", _ => "online" };
                     var conf = f["confirmed"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) ? cb : src == "registry";
@@ -222,6 +230,11 @@ public static class ClaudeReview
         Regex.IsMatch(field ?? "", @"(?i)bank|account|swift|bic|iban|intermediar|correspondent|routing|sort\s*code|ifsc|cnaps|branch|beneficiary|currenc|clearing");
 
     /// <summary>The field as the user reads it: "bank_details.Branch Code" → "Branch Code".</summary>
+    /// <summary>0.45.0: a registration status that says the company may be closed.</summary>
+    public static bool IsClosedStatus(string v) =>
+        Regex.IsMatch(v ?? "", @"(?i)deregist|de-regist|revoked|cancel+ed|dissolv|lapsed|struck\s*off|strike\s*off|closed|liquidat|wound\s*up|inactive|注销|吊销|撤销|解散|清算|不存在|停业")
+        && !Regex.IsMatch(v ?? "", @"(?i)^\s*(?:active|live|存续|在业|开业)\s*$");
+
     public static string FieldLabel(string field)
     {
         var f = Regex.Replace(field ?? "", @"(?i)^bank_details\.", "");

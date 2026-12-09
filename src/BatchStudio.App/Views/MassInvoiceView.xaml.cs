@@ -91,6 +91,13 @@ public partial class MassInvoiceView : UserControl
         await vm.ExportTextAsync(items);
     }
 
+    /// <summary>0.45.0: right-click › Review with Claude: the selected rows, known suppliers too.</summary>
+    private async void OnClaudeSelected(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MassInvoiceViewModel vm) return;
+        await vm.ReviewSelectedWithClaudeAsync(ReviewGrid.SelectedItems.OfType<AnalysisItemViewModel>().ToList());
+    }
+
     /// <summary>Review › Select all: its header cell white (the blue outlined box stands out on it), the box centred.</summary>
     private void OnSelectAllLoaded(object sender, RoutedEventArgs e)
     {

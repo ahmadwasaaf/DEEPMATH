@@ -822,6 +822,10 @@
     <sys:String x:Key="Claude.RowAgrees">Claude: متفق مع المحرك ✓</sys:String>
     <sys:String x:Key="Claude.RowFindings">Claude: {0} اختلاف - افتح المورد عشان تشوفهم</sys:String>
     <sys:String x:Key="Claude.WhyHeld">موقوف: Claude قرا البيانات البنكية بشكل مختلف - قارن في فورم المورد</sys:String>
+    <sys:String x:Key="Claude.ReviewSelected">راجع مع Claude</sys:String>
+    <sys:String x:Key="Claude.Busy">Claude لسه بيراجع - جرّب تاني لما يخلص</sys:String>
+    <sys:String x:Key="Claude.CompanyClosed">⚠ الشركة ممكن تكون مقفولة: حالة تسجيلها "{0}" - اتأكد قبل الدفع</sys:String>
+    <sys:String x:Key="Claude.WhyClosed">موقوف: Claude لقى إن حالة تسجيل الشركة مش شغّالة - اتأكد قبل الدفع</sys:String>
     <sys:String x:Key="Claude.NotInstalled">Claude Code مش متسطّب على الجهاز ده - المراجعة اتلغت</sys:String>
     <sys:String x:Key="Claude.Progress">Claude بيراجع {0} / {1} …</sys:String>
     <sys:String x:Key="Claude.Unavailable">مراجعة Claude وقفت: {0}</sys:String>
