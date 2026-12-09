@@ -21,6 +21,7 @@ public static class AnalysisText
         ["no_swift"] = "No SWIFT / bank code found",
         ["swift_check"] = "Check against the document before approving",
         ["swift_corrected"] = "SWIFT corrected from the document: check it",
+        ["name_corrected"] = "The image's extra reads changed the supplier's name (the main read wrote it otherwise): compare it with the document",
         ["multiple_accounts"] = "Several accounts: check which one",
         ["future_account"] = "A future-dated account is kept as a further account (use it from its date)",
         ["swift_glyph_checked"] = "SWIFT look-alike characters (O / 0, S / 5) decided from the image",

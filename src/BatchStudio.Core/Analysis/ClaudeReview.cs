@@ -29,6 +29,8 @@ public sealed class ReviewResult
     public bool HoldsBank => Ok && Findings.Any(f => f.IsRouting && f.IsSure);
     /// <summary>0.39.0: what Claude found online for a new supplier (never banking data).</summary>
     public List<ResearchItem> Research { get; init; } = [];
+    /// <summary>0.44.0: English translations of the document's notes written in Chinese (label, translation).</summary>
+    public List<(string Label, string Text)> Translations { get; init; } = [];
 }
 
 /// <summary>
@@ -42,6 +44,9 @@ public sealed record ResearchItem(string Field, string Value, string Source, str
     public bool IsRegistry => Source == "registry";
     /// <summary>0.41.0: e.g. "another directory writes 辛亞茲貿易有限公司".</summary>
     public string Note { get; init; } = "";
+    /// <summary>0.44.0: an official registry, or sources that agree with nothing against them. A single directory, a
+    /// former name, disagreeing sources: not confirmed (shown "unconfirmed", the row is checked by the user).</summary>
+    public bool Confirmed { get; init; }
 }
 
 /// <summary>
@@ -67,23 +72,29 @@ public static class ClaudeReview
              b) company directories (Hong Kong company directories, Qichacha / Tianyancha, OpenCorporates ...);
              c) the company's own website (its Chinese / local-language page) and its Alibaba / Made-in-China store.
            Fields:
-           - native_name : its REGISTERED name in its own language. Hong Kong companies use traditional Chinese
+           - native_name : its CURRENT REGISTERED name in its own language. Hong Kong companies use traditional Chinese
                            characters (貿易有限公司). Give the source: "registry" (an official registry), "online" (a
                            directory / its website). When sources disagree, give the registry's and name the other in
-                           "note". Only when nothing is found, give your closest translation with source
-                           "suggested_translation".
-           - address     : the company's address, ONLY when the document gives none.
+                           "note". A name that belongs to a FORMER name of the company is NOT its native_name: leave
+                           native_name out and say the former names (English and Chinese) in the activities paragraph.
+                           Only when nothing is found, give your closest translation with source "suggested_translation".
+           - address     : the company's full address, ONLY when the document gives none. Its supplier pages on
+                           Made-in-China / Alibaba / 1688 often give the factory's full address (street and number).
            - activities  : a short paragraph IN ARABIC (Modern Standard Arabic, 3 to 5 sentences) on what the company
                            does: its products, where it is, when it was founded, its website - only facts you found.
                            When no activity is found, write it from the registry facts (company type, place and date
                            of incorporation, registration number, status) and say its products are not known.
            - contact     : phone numbers / e-mail / website found online.
-           - category    : the closest category from the list below, copied exactly; when the products are not known,
-                           the general trading one.
+           - category    : from the products it really makes or sells (its store pages, trade records), not from
+                           the words of its name: the MOST SPECIFIC category of the list below that fits, copied
+                           exactly (salon / barber chairs: the salon equipment one, not furniture). When the products
+                           are not known, the general trading one.
            Never use online information for the banking details: they come from the document only.
            Make sure the company you found is the same one (name, city, products). If unsure, leave it out.
+           "confirmed": true only when an official registry gives it, or two independent sources agree and none
+           contradicts it; false for a single directory, sources that disagree (two founding years ...), or a guess.
            Add to the same JSON object:
-           "research":[{"field":"native_name|address|activities|contact|category","value":"...","source":"registry|online|suggested_translation","url":"page used","note":"..."}]
+           "research":[{"field":"native_name|address|activities|contact|category","value":"...","source":"registry|online|suggested_translation","confirmed":true|false,"url":"page used","note":"..."}]
         """ + (categories is { Count: > 0 } ? "\n           Categories:\n" + string.Join("\n", categories.Select(c => "             - " + c)) + "\n" : "");
 
     public static string Prompt(string documentFile) => $$"""
@@ -94,7 +105,8 @@ public static class ClaudeReview
         Your job: check engine.json against the document, field by field.
 
         Rules:
-        1. Use ONLY text that is visible in the document. No outside knowledge, no web search, no guessing, no translation.
+        1. Use ONLY text that is visible in the document. No outside knowledge, no web search, no guessing (translations
+           only as rule 7b says).
         2. Check: company_name, company_name_local, company_address, contact, and every line inside bank_details
            (Beneficiary Name, Account Number, Beneficiary Bank, Bank Address, SWIFT/BIC, Bank Code, Branch Code,
            Intermediary bank and its SWIFT, currencies, country, notes, payment service provider).
@@ -115,10 +127,14 @@ public static class ClaudeReview
         6c. A one-time payment instruction (an invoice / contract / order number to quote, "payment for ...") is not a
             standing detail of the supplier: do not report it as missing.
         7. "field": the engine's field name, or for bank_details the line's label as "bank_details.<label>".
+        7b. A note / instruction line of bank_details (or one you report as missing) written in Chinese or another
+            language than English: give its English translation in "translations" (the label and the translation).
+            Findings themselves always copy the document's text, never a translation.
 
         Answer with ONLY one JSON object and nothing else:
         {"verdict":"ok" or "issues",
          "findings":[{"field":"...","engine":"...","document":"...","kind":"wrong|missing|junk","confidence":"high|medium|low","note":"short reason"}],
+         "translations":[{"label":"Notes","text":"English translation"}],
          "summary":"one or two short sentences"}
         """;
 
@@ -172,7 +188,17 @@ public static class ClaudeReview
                     if (field is not ("native_name" or "address" or "activities" or "contact" or "category") || S("value").Length == 0) continue;
                     if (IsBankField(field)) continue;
                     var src = S("source").ToLowerInvariant() switch { "suggested_translation" => "suggested_translation", "registry" => "registry", _ => "online" };
-                    research.Add(new ResearchItem(field, S("value"), src, S("url")) { Note = S("note") });
+                    var conf = f["confirmed"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) ? cb : src == "registry";
+                    research.Add(new ResearchItem(field, S("value"), src, S("url")) { Note = S("note"), Confirmed = conf && src != "suggested_translation" });
+                }
+            var translations = new List<(string Label, string Text)>();
+            if (o["translations"] is JsonArray ta)
+                foreach (var f in ta.OfType<JsonObject>())
+                {
+                    var label = f["label"]?.ToString().Trim() ?? "";
+                    var text = f["text"]?.ToString().Trim() ?? "";
+                    label = Regex.Replace(label, @"(?i)^bank_details\.", "");
+                    if (label.Length > 0 && text.Length > 0 && !Regex.IsMatch(text, @"[\u3400-\u9fff]")) translations.Add((label, text));
                 }
             return new ReviewResult
             {
@@ -180,6 +206,7 @@ public static class ClaudeReview
                 Findings = findings,
                 Summary = o["summary"]?.ToString().Trim() ?? "",
                 Research = research,
+                Translations = translations,
             };
         }
         catch (Exception ex) { return new ReviewResult { Error = ex.Message }; }
@@ -218,6 +245,10 @@ public static class ClaudeReview
 /// </summary>
 public sealed class ClaudeFinal
 {
+    /// <summary>0.44.0: the supplier's name, corrected by Claude from the document (WOCW → WDCW).</summary>
+    public string Name { get; set; } = "";
+    /// <summary>0.44.0: details found online that are not confirmed (native_name, address, activities, contact, category).</summary>
+    public HashSet<string> Unconfirmed { get; } = [];
     public string LocalName { get; set; } = "";
     public string Address { get; set; } = "";
     public string Contact { get; set; } = "";
@@ -232,7 +263,7 @@ public sealed class ClaudeFinal
 
     public static ClaudeFinal From(AnalysisResult r, ReviewResult rv, Func<ReviewFinding, bool>? skip = null)
     {
-        var f = new ClaudeFinal { LocalName = r.LocalName, Address = r.Address, Contact = r.Contact, Activity = r.Activity, Bank = r.Bank,
+        var f = new ClaudeFinal { Name = r.CompanyName, LocalName = r.LocalName, Address = r.Address, Contact = r.Contact, Activity = r.Activity, Bank = r.Bank,
                                   NativeSource = r.LocalName.Trim().Length > 0 ? "document" : "" };
         if (!rv.Ok) return f;
         foreach (var x in rv.Findings)
@@ -252,12 +283,47 @@ public sealed class ClaudeFinal
             if (x.Kind == "junk") continue;                       // a company detail is never removed by itself
             switch (field.ToLowerInvariant())
             {
+                case "company_name" when x.Document.Trim().Length > 2: f.Name = x.Document.Trim(); break;
                 case "company_address": f.Address = x.Document; break;
                 case "company_name_local": f.LocalName = x.Document; f.NativeSource = "document"; break;
                 case "contact": f.Contact = x.Document; break;
-                default: continue;                                // the name / category / activities stay the engine's
+                default: continue;                                // the category / activities stay the engine's
             }
             f.Applied.Add($"{ClaudeReview.FieldLabel(x.Field)}: {x.Kind} (document)");
+        }
+        // 0.44.0: the supplier's name and the beneficiary are one name: corrected in one, corrected in both
+        static string K(string v) => Regex.Replace(v.ToUpperInvariant(), @"[^\p{L}\p{N}]", "");
+        var ben = rv.Findings.FirstOrDefault(x => x.Kind == "wrong" && Regex.IsMatch(ClaudeReview.FieldLabel(x.Field), @"(?i)^beneficiary(?:'s)?\s*name$|^account\s*name$")
+                                                  && skip?.Invoke(x) != true);
+        if (K(f.Name) == K(r.CompanyName) && ben != null && K(ben.Engine) == K(r.CompanyName) && ben.Document.Trim().Length > 2)
+        {
+            f.Name = ben.Document.Trim();
+            f.Applied.Add("Company name: wrong (document, as the beneficiary)");
+        }
+        if (K(f.Name) != K(r.CompanyName))
+        {
+            var lines = f.Bank.Replace("\r", "").Split('\n').ToList();
+            int at = lines.FindIndex(l => Regex.IsMatch(l, @"(?i)^\s*(?:beneficiary(?:'s)?\s*name|account\s*name)\s*:")
+                                          && K(l[(l.IndexOf(':') + 1)..]) == K(r.CompanyName));
+            if (at >= 0)
+            {
+                lines[at] = lines[at][..(lines[at].IndexOf(':') + 1)] + " " + f.Name;
+                f.Bank = string.Join("\n", lines);
+                f.Applied.Add($"Bank - Beneficiary Name: wrong ({f.Name}, as the company name)");
+            }
+        }
+        // 0.44.0: the English translation of a note written in Chinese, under it (the document's own text, translated)
+        foreach (var (label, text) in rv.Translations)
+        {
+            var lines = f.Bank.Replace("\r", "").Split('\n').ToList();
+            int at = lines.FindIndex(l => SupplierEnrichment.Lines(l).FirstOrDefault() is { } b && string.Equals(b.Label, label, StringComparison.OrdinalIgnoreCase)
+                                          && Regex.IsMatch(b.Value, @"[\u3400-\u9fff]"));
+            if (at < 0) continue;
+            var tl = label + " (translation)";
+            if (lines.Any(l => l.TrimStart().StartsWith(tl + ":", StringComparison.OrdinalIgnoreCase))) continue;
+            lines.Insert(at + 1, tl + ": " + text);
+            f.Bank = string.Join("\n", lines);
+            f.Applied.Add($"Bank - {tl}: added (translation of the document)");
         }
         // online, only into what is still empty; Activities: the (Arabic) summary first, the document's activity, then contact
         var summary = new List<string>();
@@ -271,12 +337,14 @@ public sealed class ClaudeFinal
                     f.NativeSource = x.Source;
                     break;
                 case "address" when f.Address.Trim().Length == 0: f.Address = x.Value; break;
+                case "address": continue;                                 // the document's address is kept
                 case "activities" when !f.Activity.Contains(x.Value, StringComparison.OrdinalIgnoreCase): summary.Add(x.Value.Trim()); break;
                 case "contact" when !f.Activity.Contains(x.Value, StringComparison.OrdinalIgnoreCase): contact.Add(x.Value.Trim()); break;
                 case "category": f.Category = x.Value.Trim(); break;
                 default: continue;
             }
-            f.Applied.Add($"{x.Field}: {x.Source}");
+            if (!x.Confirmed) f.Unconfirmed.Add(x.Field);
+            f.Applied.Add($"{x.Field}: {x.Source}" + (x.Confirmed ? "" : ", unconfirmed"));
         }
         if (summary.Count + contact.Count > 0)
             f.Activity = string.Join("\n", summary.Concat(f.Activity.Trim().Length > 0 ? new[] { f.Activity.Trim() } : Array.Empty<string>()).Concat(contact));

@@ -82,6 +82,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         "v16_filled",   // a field the engine filled or corrected: unticked until checked (no longer via swift_check)
         "account_unusual", "ocr_cleaned",   // never ticked alone - ocr_cleaned only when OcrCleanSafe (0.33.0)
         "account_personal",                 // 0.33.0: a personal / individual account for a company's payment
+        "name_corrected",                   // 0.44.0: the image's extra reads changed the name - the main read differs
         "account_near_saved",               // 0.35.0: one digit apart from a saved account - which one is right is the user's call
     ];
 
@@ -337,6 +338,10 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     {
         ClaudeFinal = value is { Ok: true } && (value.Findings.Count > 0 || value.Research.Count > 0)
             ? BatchStudio.Core.Analysis.ClaudeFinal.From(Result, value, IsCovered) : null;
+        // 0.44.0: a new supplier's name as Claude read it in the document (the user's own edit is kept)
+        if (IsNewSupplier && Draft == null && ClaudeFinal is { } fin && fin.Name.Trim().Length > 2
+            && fin.Name != Result.CompanyName && SupplierName == StripLabel(Result.CompanyName))
+            SupplierName = StripLabel(fin.Name);
         OnPropertyChanged(nameof(ReviewText));
         OnPropertyChanged(nameof(HasReviewText));
         OnPropertyChanged(nameof(ReviewHasFindings));
@@ -467,7 +472,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         if (IsNewSupplier && ClaudeFinal is { } fin)
         {
             l.Add("Supplier name: " + (SupplierName.Length > 0 ? SupplierName : Result.CompanyName));
-            l.Add("Chinese / local name: " + (fin.LocalName.Length > 0 ? fin.LocalName : "-") + (fin.NativeSource.Length > 0 ? $"  [{fin.NativeSource.Replace('_', ' ')}]" : ""));
+            l.Add("Chinese / local name: " + (fin.LocalName.Length > 0 ? fin.LocalName : "-") + (fin.NativeSource.Length > 0
+                  ? $"  [{fin.NativeSource.Replace('_', ' ')}{(fin.Unconfirmed.Contains("native_name") && fin.NativeSource == "online" ? ", unconfirmed" : "")}]" : ""));
             l.Add("Company address: " + (fin.Address.Length > 0 ? fin.Address : "-"));
             if (fin.Category.Length > 0) l.Add("Category: " + fin.Category);
             l.Add("Company's Activities:");
@@ -734,6 +740,12 @@ public sealed partial class MassInvoiceViewModel
             values[h] = value.Trim();
             changed.Add(h);
         }
+        // 0.44.0: the name Claude corrected from the document (green; the row list already shows it)
+        int nameCol = AnalysisRecords.Find(headers, "Supplier Name (English)", "Supplier Name");
+        if (nameCol > 0 && nameCol < headers.Count && fin.Name != r.CompanyName && values.TryGetValue(headers[nameCol], out var nm)
+            && string.Equals(nm.Trim(), StripName(fin.Name), StringComparison.Ordinal))
+            changed.Add(headers[nameCol]);
+        (string, bool) Unconfirmed() => (Loc.T("Claude.Unconfirmed"), true);
         int nativeCol = AnalysisRecords.Find(headers, "Chinese Name", "Native Name");
         Put(nativeCol, fin.LocalName);
         // 0.41.0: where the native name comes from - a suggested translation is never shown as the registered name
@@ -741,6 +753,7 @@ public sealed partial class MassInvoiceViewModel
             badges[headers[nativeCol]] = fin.NativeSource switch
             {
                 "registry" => (Loc.T("Claude.NativeRegistry"), false),
+                "online" when fin.Unconfirmed.Contains("native_name") => (Loc.T("Claude.NativeOnlineUnconfirmed"), true),
                 "online" => (Loc.T("Claude.NativeOnline"), false),
                 "suggested_translation" => (Loc.T("Claude.NativeSuggested"), true),
                 "not_found" => (Loc.T("Claude.NativeNotFound"), true),
@@ -753,13 +766,18 @@ public sealed partial class MassInvoiceViewModel
                                               || c.Text.StartsWith(fin.Category.Split('|')[0].Trim() + " ", StringComparison.OrdinalIgnoreCase)) is { } cat)
         {
             Put(catCol, cat.Text);
-            badges[headers[catCol]] = (Loc.T("Claude.CategoryChosen"), false);
+            badges[headers[catCol]] = fin.Unconfirmed.Contains("category") ? Unconfirmed() : (Loc.T("Claude.CategoryChosen"), false);
         }
         var address = fin.Address.Trim().Length == 0 || fin.Address.TrimStart().StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
             ? fin.Address : "Company Address: " + fin.Address.Trim();
         Put(AnalysisRecords.Find(headers, "Company Address", "Address"),
             fin.Contact.Length > 0 ? (address + "\n" + fin.Contact.Replace(" · ", "\n")).Trim() : address);
-        Put(AnalysisRecords.Find(headers, "Company’s Activities", "Company's Activities", "Activities"), fin.Activity);
+        int addrCol = AnalysisRecords.Find(headers, "Company Address", "Address");
+        if (addrCol > 0 && addrCol < headers.Count && fin.Address != r.Address && (fin.Unconfirmed.Contains("address") || fin.Unconfirmed.Contains("contact")))
+            badges[headers[addrCol]] = Unconfirmed();
+        int actCol = AnalysisRecords.Find(headers, "Company’s Activities", "Company's Activities", "Activities");
+        Put(actCol, fin.Activity);
+        if (actCol > 0 && actCol < headers.Count && fin.Unconfirmed.Contains("activities")) badges[headers[actCol]] = Unconfirmed();
         IReadOnlyList<TextSegment>? marks = null;
         int bankCol = SupplierBanks.BaseColumn(headers);
         if (bankCol > 0 && bankCol < headers.Count && fin.Bank.Trim() != r.Bank.Trim())
@@ -769,6 +787,9 @@ public sealed partial class MassInvoiceViewModel
         }
         return (changed, marks, badges.Count > 0 ? badges : null);
     }
+
+    private static string StripName(string name) =>
+        Regex.Replace(name ?? "", @"^\s*(?:beneficiary\s+)?(?:customer|name|company|beneficiary|account\s*name|payee)\s*[:：]\s*", "", RegexOptions.IgnoreCase).Trim();
 
     /// <summary>0.40.0: "Claude &lt;file&gt;.txt" on the Desktop: what Claude finally approved, next to the engine's export.</summary>
     internal void ExportClaudeFrom(AnalysisItemViewModel item)
@@ -789,7 +810,8 @@ public sealed partial class MassInvoiceViewModel
         sb.AppendLine();
         sb.AppendLine("Amount (from file name): " + item.AmountText);
         sb.AppendLine("Supplier name: " + (item.SupplierName.Length > 0 ? item.SupplierName : r.CompanyName));
-        sb.AppendLine("Chinese / local name: " + Dash(fin.LocalName) + (fin.NativeSource.Length > 0 ? "  [" + fin.NativeSource.Replace('_', ' ') + "]" : ""));
+        sb.AppendLine("Chinese / local name: " + Dash(fin.LocalName) + (fin.NativeSource.Length > 0 ? "  [" + fin.NativeSource.Replace('_', ' ')
+                      + (fin.Unconfirmed.Contains("native_name") && fin.NativeSource == "online" ? ", unconfirmed" : "") + "]" : ""));
         if (fin.Category.Length > 0) sb.AppendLine("Category (Claude): " + fin.Category);
         sb.AppendLine("Company address: " + Dash(fin.Address));
         sb.AppendLine("Contact: " + Dash(fin.Contact));

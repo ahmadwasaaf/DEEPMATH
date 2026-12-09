@@ -107,6 +107,16 @@
                             <RadioButton IsChecked="{Binding IsDefault}" MinWidth="0" Margin="0,0,2,0" VerticalAlignment="Center" Focusable="False"
                                          ToolTip="{DynamicResource Bank.UseOnInvoice}"
                                          Visibility="{Binding DataContext.HasMany, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BankBoolToVis}}" />
+                            <!-- 0.44.0: Accept - the updated version replaces the saved account, becomes active, saved now -->
+                            <Button DockPanel.Dock="Right" Padding="10,2" MinHeight="0" MinWidth="0" Margin="10,0,0,0" VerticalAlignment="Center" Focusable="False"
+                                    Command="{Binding AcceptCommand}" ToolTip="{DynamicResource Enrich.AcceptTip}"
+                                    Visibility="{Binding CanAccept, Converter={StaticResource BankBoolToVis}}"
+                                    Background="{DynamicResource GoodBrush}" BorderBrush="{DynamicResource GoodBrush}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="11" Foreground="White" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <TextBlock Text="{DynamicResource Enrich.Accept}" FontSize="12" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                             <TextBlock Text="{Binding Caption}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">

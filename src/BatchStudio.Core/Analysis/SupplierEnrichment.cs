@@ -44,6 +44,8 @@ public static class SupplierEnrichment
         ("currency", new(@"(?i)^currency$|^account\s+currency$")),
     ];
 
+    private static readonly Regex NoteLabel = new(@"(?i)\b(?:notes?|remarks?|instructions?)\s*\d*$");
+
     /// <summary>The labelled lines of a paragraph (a line without "label:" is kept with an empty key).</summary>
     public static List<BankLine> Lines(string? text)
     {
@@ -66,6 +68,8 @@ public static class SupplierEnrichment
 
     public static string KeyOf(string label)
     {
+        // 0.44.0: "Branch Code Note" / "Account Name Note" / "SWIFT Remark" are notes of their own, never the value they talk about
+        if (NoteLabel.IsMatch(label.Trim())) return "l:" + Alnum(label);
         foreach (var (key, rx) in Keys) if (rx.IsMatch(label.Trim())) return key;
         return "l:" + Alnum(label);
     }

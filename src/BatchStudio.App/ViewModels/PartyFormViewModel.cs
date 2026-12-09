@@ -312,6 +312,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         if (banks.Accounts.Count == before) return null;          // no free account column
         var added = banks.Accounts[^1];
         added.Value = merged;
+        banks.Accepter = AcceptUpdatedAsync;                      // 0.44.0: Accept on the updated account
         added.SetMarks(marks, saved.Caption);
         // right under the saved account
         int at = banks.Accounts.IndexOf(saved) + 1;
@@ -335,6 +336,21 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         return true;
     }
 
+    /// <summary>Accept pressed: the updated version replaces saved account N without asking.</summary>
+    private bool _acceptUpdated;
+
+    /// <summary>
+    /// 0.44.0: Accept on "N UPDATED": it takes saved account N's place (same number, its caption without UPDATED), becomes
+    /// the active account and the supplier is saved now; the change is logged with the old text (supplier_changes.log).
+    /// </summary>
+    private async Task AcceptUpdatedAsync(BankAccountViewModel acc)
+    {
+        if (_updatedPair is not { } p || acc.Number != p.Updated || IsBusy) return;
+        _acceptUpdated = true;
+        try { await SaveAsync(); }
+        finally { _acceptUpdated = false; }
+    }
+
     /// <summary>Save with saved account N and "N UPDATED": which one stays (Yes: the updated, No: the saved, Cancel: both).</summary>
     private void ResolveUpdated()
     {
@@ -346,7 +362,14 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             if (_bankValues.TryGetValue(SupplierBanks.DefaultHeader, out var d) && d.Trim() == from.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 _bankValues[SupplierBanks.DefaultHeader] = to <= 1 ? "" : to.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
-        if (hasSaved && hasUpd)
+        if (hasUpd && _acceptUpdated)
+        {
+            _bankValues[p.SavedHeader] = Val(p.UpdatedHeader);
+            _bankValues[p.UpdatedHeader] = "";
+            _bankValues[SupplierBanks.DefaultHeader] = p.Saved <= 1 ? "" : p.Saved.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ResolvedAccount = p.Saved;
+        }
+        else if (hasSaved && hasUpd)
         {
             switch (Dialogs.Ask(Loc.F("Enrich.KeepAsk", p.Saved)))
             {

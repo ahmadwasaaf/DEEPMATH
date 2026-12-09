@@ -35,6 +35,16 @@ public class SupplierEnrichmentTests
     }
 
     [Fact]
+    public void A_note_about_a_code_is_not_the_code()
+    {
+        var saved = "Account Number: 5550001234\nBranch Code: 368";
+        var doc = "Account Number: 5550001234\nBranch Code: 368\nBranch Code Note: Payers paying from other banks do not need it";
+        Assert.Equal("l:BRANCHCODENOTE", SupplierEnrichment.KeyOf("Branch Code Note"));
+        Assert.False(SupplierEnrichment.IsRoutingLabel("Branch Code Note"));
+        Assert.False(SupplierEnrichment.Compare(saved, doc).Any);
+    }
+
+    [Fact]
     public void A_changed_value_gives_the_updated_version_with_the_changed_characters_marked()
     {
         var doc = "Account Number: 5550001234\nIntermediary Bank SWIFT/BIC: SMPLUS44XXX";

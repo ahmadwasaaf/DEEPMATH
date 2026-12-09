@@ -848,7 +848,7 @@
     <sys:String x:Key="Enrich.IntermediarySaved">سويفت البنك الوسيط المصحح هو نفس المحفوظ مع الحساب ده</sys:String>
     <sys:String x:Key="Enrich.WhyChanged">موقوف: المستند بيغيّر قيمة بنكية محفوظة - قرر في فورم المورد</sys:String>
     <sys:String x:Key="Enrich.WhyAdded">موقوف: المستند بيضيف سطور بنكية للحساب المحفوظ - راجعها في فورم المورد</sys:String>
-    <sys:String x:Key="Enrich.FormChanged">المستند بيغيّر في البيانات البنكية المحفوظة {0}: نسخته هي "Banking Details {0} UPDATED" تحتها على طول (الحروف المتغيرة بالأخضر). احتفظ بواحدة (أيقونة السلة) أو بالاتنين واعمل Save. لو عملت Save والاتنين موجودين هيسألك تحتفظ بأنهي.</sys:String>
+    <sys:String x:Key="Enrich.FormChanged">المستند بيغيّر في البيانات البنكية المحفوظة {0}: نسخته هي "Banking Details {0} UPDATED" تحتها على طول (الحروف المتغيرة بالأخضر). Accept بياخدها زي ما هي (تاخد مكان المحفوظة وتبقى Active وتتحفظ على طول)، أو احتفظ بواحدة (أيقونة السلة) أو بالاتنين واعمل Save. لو عملت Save والاتنين موجودين هيسألك تحتفظ بأنهي.</sys:String>
     <sys:String x:Key="Enrich.FormAdded">المستند بيضيف سطور جديدة للبيانات البنكية المحفوظة {0} (بالأخضر). Save بيحفظها، وCancel مش بيغيّر حاجة. القلم عشان تعدّل النص.</sys:String>
     <sys:String x:Key="Enrich.NoFreeAccount">المستند بيغيّر قيمة بنكية محفوظة، بس المورد مفيهوش عمود Banking Details فاضي للنسخة المحدثة.</sys:String>
     <sys:String x:Key="Enrich.KeepAsk">البيانات البنكية {0} والبيانات البنكية {0} UPDATED موجودين الاتنين.&#10;&#10;Yes: احتفظ بـ UPDATED بس (هتبقى البيانات البنكية {0})&#10;No: احتفظ بالمحفوظة بس&#10;Cancel: احتفظ بالاتنين (المحدثة كحساب لوحدها)</sys:String>
@@ -882,6 +882,11 @@
     <sys:String x:Key="Analysis.ConflictShort.account_lookalike">احتمال احتيال</sys:String>
     <sys:String x:Key="Analysis.LookalikeInForm">حساب المستند اتضاف كـ Banking Details {0} (بالأحمر الخفيف) لأنه شبه حساب محفوظ للمورد ده. صدّر الحسابين PDF (أيقونة PDF) وابعتهم للمورد يأكّد بالتليفون. Cancel مش بيضيف حاجة، وSave والحساب موجود = اتأكد، ولو مش حساب المورد امسحه واعمل Save.</sys:String>
     <sys:String x:Key="Claude.NativeRegistry">الاسم المسجّل (سجل رسمي)</sys:String>
+    <sys:String x:Key="Enrich.Accept">Accept</sys:String>
+    <sys:String x:Key="Enrich.AcceptTip">النسخة المحدثة تاخد مكان الحساب المحفوظ زي ما هي (أو بتعديلك)، وتبقى الحساب الـ Active، والمورد يتحفظ على طول. النص القديم بيفضل في سجل التعديلات.</sys:String>
+    <sys:String x:Key="Claude.Unconfirmed">غير مؤكد</sys:String>
+    <sys:String x:Key="Claude.NativeOnlineUnconfirmed">من النت - غير مؤكد</sys:String>
+    <sys:String x:Key="Analysis.Engine.name_corrected">القراءات الإضافية للصورة غيّرت اسم المورد (القراءة الأساسية كتبته بشكل تاني) - قارنه بالمستند</sys:String>
     <sys:String x:Key="Claude.NativeOnline">من النت</sys:String>
     <sys:String x:Key="Claude.NativeSuggested">ترجمة مقترحة - غير موثّقة</sys:String>
     <sys:String x:Key="Claude.NativeNotFound">مالقاهوش أونلاين</sys:String>

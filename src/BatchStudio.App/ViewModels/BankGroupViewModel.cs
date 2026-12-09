@@ -38,6 +38,7 @@ public sealed partial class BankAccountViewModel : ObservableObject
             UpdatedCaption = updatedOf + " UPDATED";
             OnPropertyChanged(nameof(Caption));
             OnPropertyChanged(nameof(IsUpdated));
+            OnPropertyChanged(nameof(CanAccept));
         }
     }
 
@@ -46,6 +47,19 @@ public sealed partial class BankAccountViewModel : ObservableObject
 
     [RelayCommand]
     private void EditMarked() => ShowMarks = false;
+
+    /// <summary>0.44.0: Accept on "N UPDATED" - it replaces saved account N as it is (or as edited), becomes the active
+    /// account, and the supplier is saved. Never on an account made to look like a saved one.</summary>
+    public bool CanAccept => IsUpdated && !IsDanger && _group.Accepter != null;
+
+    [RelayCommand]
+    private async Task Accept()
+    {
+        if (!CanAccept) return;
+        await _group.Accepter!(this);
+    }
+
+    partial void OnIsDangerChanged(bool value) => OnPropertyChanged(nameof(CanAccept));
     public bool IsFirst => Number == _group.FirstNumber;
 
     public BankAccountViewModel(BankGroupViewModel group, int number, string header)
@@ -157,6 +171,8 @@ public sealed partial class BankGroupViewModel : ObservableObject
 
     /// <summary>Exports one account as a PDF (suppliers page); null hides the Export icon.</summary>
     public Func<BankAccountViewModel, Task>? Exporter { get; set; }
+    /// <summary>0.44.0: Accept on an "N UPDATED" account (set by the supplier form).</summary>
+    public Func<BankAccountViewModel, Task>? Accepter { get; set; }
 
     /// <summary>Raised when an account's text or the default account changes.</summary>
     public event Action? Changed;

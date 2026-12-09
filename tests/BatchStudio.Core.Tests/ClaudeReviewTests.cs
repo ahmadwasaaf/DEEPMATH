@@ -144,4 +144,30 @@ public class ClaudeReviewTests
         Assert.Contains("Categories:", ClaudeReview.ResearchPrompt("document.jpeg", ["Agriculture & Irrigation | الزراعة والري"]));
         Assert.Contains("- Agriculture & Irrigation | الزراعة والري", ClaudeReview.ResearchPrompt("document.jpeg", ["Agriculture & Irrigation | الزراعة والري"]));
     }
+
+    [Fact]
+    public void Name_corrected_in_both_places_translation_added_and_unconfirmed_research_marked()
+    {
+        var r = new AnalysisResult
+        {
+            CompanyName = "WOCX DEMO LIMITED",
+            Address = "FLAT 1 DEMO HOUSE",
+            Bank = "Beneficiary Name: WOCX DEMO LIMITED\nAccount Number: NRA100200300\nNotes: 示例说明不收款",
+        };
+        var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["
+            + "{\"field\":\"bank_details.Beneficiary Name\",\"engine\":\"WOCX DEMO LIMITED\",\"document\":\"WDCX DEMO LIMITED\",\"kind\":\"wrong\",\"confidence\":\"high\"}],"
+            + "\"translations\":[{\"label\":\"bank_details.Notes\",\"text\":\"Sample note: payments not accepted\"}],"
+            + "\"research\":[{\"field\":\"native_name\",\"value\":\"示範有限公司\",\"source\":\"online\",\"confirmed\":false},"
+            + "{\"field\":\"address\",\"value\":\"Somewhere else\",\"source\":\"online\",\"confirmed\":true},"
+            + "{\"field\":\"category\",\"value\":\"General Trading\",\"source\":\"registry\"}]}");
+        var f = ClaudeFinal.From(r, rv);
+        Assert.Equal("WDCX DEMO LIMITED", f.Name);                 // the supplier's name follows the beneficiary
+        Assert.Contains("Beneficiary Name: WDCX DEMO LIMITED", f.Bank);
+        Assert.Contains("Notes: 示例说明不收款\nNotes (translation): Sample note: payments not accepted", f.Bank);
+        Assert.Equal("FLAT 1 DEMO HOUSE", f.Address);              // the document's address is never replaced
+        Assert.Contains("native_name", f.Unconfirmed);
+        Assert.DoesNotContain("category", f.Unconfirmed);          // a registry is confirmed
+        Assert.Contains("former", ClaudeReview.ResearchPrompt("document.png"));
+        Assert.Contains("translations", ClaudeReview.Prompt("document.png"));
+    }
 }
