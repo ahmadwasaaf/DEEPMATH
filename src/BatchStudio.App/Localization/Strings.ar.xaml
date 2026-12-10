@@ -877,6 +877,9 @@
     <sys:String x:Key="Claude.BoxOnline">{0} من النت</sys:String>
     <sys:String x:Key="Claude.BoxToggleTip">افتح / اقفل مراجعة Claude</sys:String>
     <sys:String x:Key="Claude.NotFoundAnywhere">Claude مالقاش الشركة في أي سجل أو دليل - اتأكد بنفسك</sys:String>
+    <sys:String x:Key="Claude.Update">Update</sys:String>
+    <sys:String x:Key="Claude.Updated">Updated ✓</sys:String>
+    <sys:String x:Key="Claude.UpdateTip">حط القيمة دي في الحقل (Save يحفظها)</sys:String>
     <sys:String x:Key="Claude.DiffersSaved">مختلف عن المحفوظ</sys:String>
     <sys:String x:Key="SupplierPdf.Tip">بيانات المورد المحفوظة كملف PDF على سطح المكتب (تبعته للمورد يراجعه)</sys:String>
     <sys:String x:Key="SupplierPdf.Exporting">بيتعمل PDF المورد …</sys:String>

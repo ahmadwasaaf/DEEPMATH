@@ -69,11 +69,24 @@ public static class ClaudeReview
     /// </summary>
     public static string ResearchPrompt(string documentFile, IReadOnlyList<string>? categories = null, string? savedLeads = null) =>
         Prompt(documentFile).TrimEnd() + "\n\n" + (string.IsNullOrWhiteSpace(savedLeads) ? "" : $$"""
-        8a. This supplier is ALREADY SAVED. Its saved record (below) gives leads: its Chinese name, address, activities
-            (a registration code, a website ...). Start from them: search the Chinese name and the registration code
-            first, VERIFY each fact against a source, and find the company's registration status from them. Report a
-            field only from a source you opened; when a source says something else than the saved record, say so in
-            "note". Never copy the saved text back as if you found it.
+        8a. This supplier is ALREADY SAVED (its record below). Work with two sources: the saved record and what you
+            find online. Start from the saved leads (Chinese name, registration code, website) to find the company,
+            VERIFY each saved fact against a source, and find its registration status.
+            Then give, for each field, the value that SHOULD be in the record - and only where it should change:
+            - a field whose saved value is already right (same meaning, other wording) is LEFT OUT;
+            - a saved value that a source shows wrong or out of date: give the right one, and say the saved one and
+              the source in "note" (the user decides with an Update button);
+            - category: only when the saved one does not fit the real products, or a more specific category of the
+              list fits better.
+            - activities (when anything is new, or the saved text repeats itself): ONE consolidated paragraph that
+              merges the saved Company's Activities and your findings WITHOUT LOSING ANY FACT (lossless, not a
+              summary): every unique fact of both kept (local legal name, founding date, capital, registration /
+              social credit code, legal status, business, products, export records, tenders and government
+              contracts, website, phone, e-mail); facts said twice written once; the same meaning in other words
+              unified; facts that only look alike but differ kept apart; a CONFLICT between the two sources keeps
+              both values, each with its source, marked "(يحتاج تحقق)"; ordered logically (identity and
+              registration, business and products, trade and tenders, contact). Keep a "Bank info:" line of the
+              saved text as its own last line, unchanged.
             Saved record:
             {{savedLeads.Trim()}}
 
@@ -97,11 +110,12 @@ public static class ClaudeReview
                            Only when nothing is found, give your closest translation with source "suggested_translation".
            - address     : the company's full address, ONLY when the document gives none. Its supplier pages on
                            Made-in-China / Alibaba / 1688 often give the factory's full address (street and number).
-           - activities  : a short paragraph IN ARABIC (Modern Standard Arabic, 3 to 5 sentences) on what the company
-                           does: its products, where it is, when it was founded, its website - only facts you found.
-                           When no activity is found, write it from the registry facts (company type, place and date
-                           of incorporation, registration number, status) and say its products are not known.
-           - contact     : phone numbers / e-mail / website found online.
+           - activities  : a paragraph IN ARABIC (Modern Standard Arabic) on what the company does: its products, where
+                           it is, when it was founded, its registration code, its website, phone and e-mail - only
+                           facts you found (a saved supplier: the consolidated paragraph of 8a). When no activity is
+                           found, write it from the registry facts (company type, place and date of incorporation,
+                           registration number, status) and say its products are not known. Contact details and any
+                           other extra fact go INSIDE this paragraph: there is no separate contact field.
            - status      : its registration status as the registry (or a directory) gives it: active, or the word it
                            uses when it is not (deregistered, revoked, cancelled, dissolved, lapsed, struck off), with
                            the source; when sources disagree, give the one that is not active and say the other in "note".
@@ -116,7 +130,7 @@ public static class ClaudeReview
            "confirmed": true only when an official registry gives it, or two independent sources agree and none
            contradicts it; false for a single directory, sources that disagree (two founding years ...), or a guess.
            Add to the same JSON object:
-           "research":[{"field":"native_name|address|activities|contact|category|status","value":"...","source":"registry|online|suggested_translation","confirmed":true|false,"url":"page used","note":"..."}]
+           "research":[{"field":"native_name|address|activities|category|status","value":"...","source":"registry|online|suggested_translation","confirmed":true|false,"url":"page used","note":"..."}]
         """ + (categories is { Count: > 0 } ? "\n           Categories:\n" + string.Join("\n", categories.Select(c => "             - " + c)) + "\n" : "");
 
     public static string Prompt(string documentFile) => $$"""

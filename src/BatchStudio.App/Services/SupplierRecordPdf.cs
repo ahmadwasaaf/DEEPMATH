@@ -24,7 +24,10 @@ public static class SupplierRecordPdf
     /// <summary>Excel colour number (R + G·256 + B·65536) as "#RRGGBB".</summary>
     public static string Hex(int excel) => $"#{excel & 0xFF:X2}{(excel >> 8) & 0xFF:X2}{(excel >> 16) & 0xFF:X2}";
 
-    private static bool IsArabic(string s) => s.Any(c => c is >= '؀' and <= 'ۿ' or >= 'ݐ' and <= 'ݿ' or >= 'ﭐ' and <= '﻿');
+    private static bool IsArabicChar(char c) => c is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\uFB50' and <= '\uFEFF';
+    /// <summary>0.47.0: right to left when the line's first letter is Arabic ("Medical Equipment | المعدات" stays left).</summary>
+    private static bool IsArabic(string s) => s.FirstOrDefault(char.IsLetter) is var c && c != default && IsArabicChar(c);
+    private static bool HasChinese(string s) => s.Any(c => c is >= '\u3400' and <= '\u9FFF');
 
     public static void Export(string title, string subtitle, IReadOnlyList<Section> sections, int? themeRgb, string pdfPath)
     {
@@ -62,7 +65,11 @@ public static class SupplierRecordPdf
                     c.ReadingOrder = -5004;                // right to left
                     c.HorizontalAlignment = -4152;         // right
                 }
-                else c.HorizontalAlignment = -4131;        // left
+                else
+                {
+                    c.HorizontalAlignment = -4131;         // left
+                    if (HasChinese(text) && !text.Any(IsArabicChar)) c.Font.Name = "Microsoft YaHei";   // one font for the Chinese
+                }
                 if (height is double h) ws.Rows[row].RowHeight = h;
                 else ws.Rows[row].AutoFit();
                 row++;

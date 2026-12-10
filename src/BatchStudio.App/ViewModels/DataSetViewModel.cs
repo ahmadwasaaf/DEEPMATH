@@ -414,8 +414,20 @@ public sealed partial class DataSetViewModel : ObservableObject
     /// <summary>Changes whenever data changes, so the bank-count badges of the list are recomputed.</summary>
     [ObservableProperty] private int _badgeVersion;
 
+    /// <summary>0.47.0: the Suppliers page: the selected supplier's record as a PDF (the icon beside "Details").</summary>
+    public bool CanExportSelectedRecord => IsSuppliersSheet && SelectedRow != null && (SelectedRow[ColName(0)] as string ?? "").Trim().Length > 0;
+
+    [RelayCommand]
+    private async Task ExportSelectedRecordAsync()
+    {
+        if (!CanExportSelectedRecord) return;
+        if (IsDirty) await SaveAsync();                        // the PDF is the saved record
+        await ExportSupplierPdfAsync((SelectedRow![ColName(0)] as string ?? "").Trim());
+    }
+
     partial void OnSelectedRowChanged(DataRowView? value)
     {
+        OnPropertyChanged(nameof(CanExportSelectedRecord));
         if (IsCategories)
         {
             if (value != null && ShowUncategorized) { _showUncategorized = false; OnPropertyChanged(nameof(ShowUncategorized)); }
@@ -655,6 +667,13 @@ public sealed partial class DataSetViewModel : ObservableObject
             sections.Add(new SupplierRecordPdf.Section(h, Lines(V(i))));
             if (h.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase))
                 sections.Add(new SupplierRecordPdf.Section("Theme", theme is int t ? new[] { SupplierRecordPdf.Hex(t) } : new[] { "-" }, theme));
+        }
+        // 0.47.0: the registration status right after the name, as in the form (its column is at the end of the sheet)
+        if (sections.FindIndex(x => PartyFormViewModel.IsStatusHeader(x.Label)) is var si and > 0)
+        {
+            var st = sections[si];
+            sections.RemoveAt(si);
+            sections.Insert(Math.Min(1, sections.Count), st);
         }
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         var pdf = BankAccountPdf.FreePath(desktop, SupplierRecordPdf.FileName(name));

@@ -877,6 +877,9 @@
     <sys:String x:Key="Claude.BoxOnline">{0} found online</sys:String>
     <sys:String x:Key="Claude.BoxToggleTip">Open / close Claude's review</sys:String>
     <sys:String x:Key="Claude.NotFoundAnywhere">Claude found this company in no registry or directory - check it yourself</sys:String>
+    <sys:String x:Key="Claude.Update">Update</sys:String>
+    <sys:String x:Key="Claude.Updated">Updated ✓</sys:String>
+    <sys:String x:Key="Claude.UpdateTip">Put this value in the field (Save keeps it)</sys:String>
     <sys:String x:Key="Claude.DiffersSaved">differs from the saved value</sys:String>
     <sys:String x:Key="SupplierPdf.Tip">The saved supplier's record as a PDF on the Desktop (to send to the supplier to check)</sys:String>
     <sys:String x:Key="SupplierPdf.Exporting">Writing the supplier's PDF …</sys:String>

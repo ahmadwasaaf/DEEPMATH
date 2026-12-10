@@ -44,7 +44,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         var headers = page.Headers;
         var values = new string[headers.Count];
         for (int i = 0; i < values.Length; i++) values[i] = i < _original.Length ? _original[i] ?? "" : "";
-        foreach (var f in Fields.OfType<NewFieldViewModel>()) if (f.Index < values.Length) values[f.Index] = Clean(f.Value);
+        foreach (var f in Fields.OfType<NewFieldViewModel>()) if (f.Index >= 0 && f.Index < values.Length) values[f.Index] = Clean(f.Value);
         for (int i = 0; i < values.Length; i++)
             if (_bankValues.TryGetValue(headers[i], out var bank)) values[i] = Clean(bank);
         return values;
@@ -67,6 +67,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             static int Num(string id) => int.TryParse(new string(id.Where(char.IsDigit).ToArray()), out var n) ? n : int.MaxValue;
             (keepId, dropId) = Num(_editId) < Num(other) ? (_editId, other) : (other, _editId);
         }
+        MaterializeStatus(page);
         var newer = FormValues(page);
         var keep = page.RecordValues(keepId);
         var existingName = page.RecordValues(other) is { } ov && ov.Length > 1 ? ov[1] : "";
@@ -175,7 +176,14 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             return;
         }
         foreach (var f in review.Findings) ClaudeFindings.Add(new ClaudeFindingView(f, covered?.Invoke(f) == true));
-        foreach (var r in review.Research) ClaudeResearch.Add(new ResearchView(r, UseResearch, IsEdit && DiffersFromSaved(r)));
+        foreach (var r in review.Research)
+        {
+            if (AlreadyThere(r)) continue;                       // 0.47.0: already right in the record: not shown
+            ClaudeResearch.Add(new ResearchView(r, UseResearch, IsEdit && DiffersFromSaved(r)));
+            // a new supplier: the status goes straight into its field (the other details are filled by the review)
+            if (!IsEdit && r.Field == "status" && ClaudeResearch[^1].CanUpdate && ResearchTarget("status") is { Value.Length: 0 })
+                ClaudeResearch[^1].UseCommand.Execute(null);
+        }
         HasResearch = ClaudeResearch.Count > 0;
         ResearchTitle = Loc.T(IsEdit ? "Claude.ResearchTitleKnown" : "Claude.ResearchTitle");
         ClaudeSummary = review.Findings.Count == 0 ? Loc.T("Claude.FormAgrees") : review.Summary;
@@ -189,51 +197,75 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         ClaudeOpen = open > 0 || main.Settings.ClaudeBoxOpen;
     }
 
-    /// <summary>0.46.0: a saved supplier's field that has a value other than the one found online (shown, never changed).</summary>
-    private bool DiffersFromSaved(BatchStudio.Core.Analysis.ResearchItem r)
+    /// <summary>0.47.0: the form's field already holds this value (same text once spaces and punctuation are put aside):
+    /// nothing to update, the item is not shown.</summary>
+    private bool AlreadyThere(BatchStudio.Core.Analysis.ResearchItem r)
     {
         static string K(string v) => System.Text.RegularExpressions.Regex.Replace((v ?? "").ToUpperInvariant(), @"[^\p{L}\p{N}]", "");
+        var target = ResearchTarget(r.Field);
+        if (target == null) return false;
+        var saved = K(target.Value ?? "");
+        var found = K(r.Value);
+        if (found.Length == 0) return true;
+        if (r.Field == "address") saved = saved.Replace("COMPANYADDRESS", "");
+        if (r.Field == "category") return saved == found || saved.StartsWith(K(r.Value.Split('|')[0]));
+        return r.Field is "activities" or "contact" ? saved.Contains(found) : saved == found;
+    }
+
+    /// <summary>The saved field has another value (Update replaces it).</summary>
+    private bool DiffersFromSaved(BatchStudio.Core.Analysis.ResearchItem r) =>
+        ResearchTarget(r.Field) is { } t && (t.Value ?? "").Trim().Length > 0 && !AlreadyThere(r);
+
+    /// <summary>
+    /// 0.47.0: Update - Claude's value goes into the form's field (it replaces what is there; Save keeps it): the Chinese
+    /// name, the address, the category, the registration status, the consolidated Company's Activities (a contact found
+    /// online is added to the Activities). A "Bank info:" line of the Activities stays.
+    /// </summary>
+    private string UseResearch(BatchStudio.Core.Analysis.ResearchItem r)
+    {
+        var target = ResearchTarget(r.Field);
+        if (target == null) return Loc.T("Claude.UseNoField");
+        var now = (target.Value ?? "").Trim();
+        switch (r.Field)
+        {
+            case "address":
+                target.Value = target.Caption.Contains("Company Address", StringComparison.OrdinalIgnoreCase) && now.StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
+                               && !r.Value.StartsWith("Company Address", StringComparison.OrdinalIgnoreCase) ? "Company Address: " + r.Value : r.Value;
+                break;
+            case "category":
+                var opt = target.Options?.FirstOrDefault(o => string.Equals(o.Trim(), r.Value.Trim(), StringComparison.OrdinalIgnoreCase))
+                          ?? target.Options?.FirstOrDefault(o => o.StartsWith(r.Value.Split('|')[0].Trim(), StringComparison.OrdinalIgnoreCase));
+                target.Value = opt ?? r.Value.Trim();
+                break;
+            case "activities":
+                var bankInfo = now.Replace("\r", "").Split('\n').Where(l => l.TrimStart().StartsWith("Bank info:", StringComparison.OrdinalIgnoreCase)
+                                                                          && !r.Value.Contains(l.Trim(), StringComparison.OrdinalIgnoreCase));
+                target.Value = string.Join("\n", new[] { r.Value.Trim() }.Concat(bankInfo));
+                break;
+            case "contact":
+                if (now.Contains(r.Value, StringComparison.OrdinalIgnoreCase)) return "";
+                target.Value = now.Length == 0 ? r.Value : now + "\n" + r.Value;
+                break;
+            default:
+                target.Value = r.Value.Trim();
+                break;
+        }
+        return "";
+    }
+
+    /// <summary>The form field a research value belongs to.</summary>
+    private NewFieldViewModel? ResearchTarget(string field)
+    {
         bool Is(NewFieldViewModel f, params string[] words) => words.Any(w => f.Caption.Contains(w, StringComparison.OrdinalIgnoreCase));
         var fields = Fields.OfType<NewFieldViewModel>().ToList();
-        NewFieldViewModel? target = r.Field switch
+        return field switch
         {
             "native_name" => fields.FirstOrDefault(f => Is(f, "Chinese", "Native", "Local")),
             "address" => fields.FirstOrDefault(f => Is(f, "Address") && !Is(f, "Bank")),
             "category" => fields.FirstOrDefault(f => Is(f, "Category")),
-            _ => null,
-        };
-        var saved = K(target?.Value ?? "");
-        var found = K(r.Value);
-        if (saved.Length == 0 || found.Length == 0) return false;
-        if (r.Field == "address") saved = saved.Replace("COMPANYADDRESS", "");
-        return !saved.Contains(found) && !found.Contains(saved);
-    }
-
-    /// <summary>A detail found online into the form: native name / address only into an empty field; activities and contact as a new line of Activities.</summary>
-    private string UseResearch(BatchStudio.Core.Analysis.ResearchItem r)
-    {
-        bool Is(NewFieldViewModel f, params string[] words) => words.Any(w => f.Caption.Contains(w, StringComparison.OrdinalIgnoreCase));
-        var fields = Fields.OfType<NewFieldViewModel>().ToList();
-        NewFieldViewModel? target = r.Field switch
-        {
-            "native_name" => fields.FirstOrDefault(f => Is(f, "Chinese", "Native", "Local")),
-            "address" => fields.FirstOrDefault(f => Is(f, "Address") && !Is(f, "Bank")),
+            "status" => fields.FirstOrDefault(f => IsStatusHeader(f.Caption)),
             _ => fields.FirstOrDefault(f => Is(f, "Activit")),
         };
-        if (target == null) return Loc.T("Claude.UseNoField");
-        var now = (target.Value ?? "").Trim();
-        if (r.Field is "native_name" or "address")
-        {
-            if (now.Length > 0 && !now.Equals("Company Address:", StringComparison.OrdinalIgnoreCase)) return Loc.F("Claude.UseNotEmpty", target.Caption);
-            target.Value = r.Field == "address" && target.Caption.Contains("Company Address", StringComparison.OrdinalIgnoreCase) && !r.Value.StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
-                ? "Company Address: " + r.Value : r.Value;
-        }
-        else
-        {
-            if (now.Contains(r.Value, StringComparison.OrdinalIgnoreCase)) return "";
-            target.Value = now.Length == 0 ? r.Value : now + "\n" + r.Value;
-        }
-        return "";
     }
 
     // ------------------------------------------------------------------ 0.46.0: the saved record as a PDF
@@ -519,6 +551,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
                 if (e.PropertyName == nameof(NewFieldViewModel.Value)) _ = theme.UpdateAsync("", templateField.Value);
             };
         }
+        PlaceStatusField(Page?.Headers ?? []);
         IsOpen = true;
         OnPropertyChanged(nameof(CanExportRecord));
         return true;
@@ -528,7 +561,9 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     {
         var headers = page.Headers;
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in Fields.OfType<NewFieldViewModel>()) if (f.Index < headers.Count) values[headers[f.Index]] = Clean(f.Value);
+        foreach (var f in Fields.OfType<NewFieldViewModel>())
+            if (f.Index >= 0 && f.Index < headers.Count) values[headers[f.Index]] = Clean(f.Value);
+            else if (f.Index < 0 && IsStatusHeader(f.Caption)) values[StatusHeader] = Clean(f.Value);   // its column comes on Approve
         foreach (var (h, v) in _bankValues) values[h] = Clean(v);
         var name = values.TryGetValue(headers[NameColumn(headers)], out var n) ? n : "";
         if (name.Length == 0) { Error = Loc.F("Inv.PartyRequired", headers[NameColumn(headers)], headers[NameColumn(headers)]); return; }
@@ -539,6 +574,35 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         _status = "";
         Reset();
         Closed?.Invoke(name);
+    }
+
+    // ------------------------------------------------------------------ 0.47.0: Registration Status
+    /// <summary>The supplier's registration status (active / deregistered ...), kept with its record. Shown right after
+    /// the name; its column is added at the END of the Suppliers sheet the first time it gets a value (VBA reads the
+    /// other columns by their place).</summary>
+    public const string StatusHeader = "Registration Status";
+    public static bool IsStatusHeader(string h) => string.Equals(h?.Trim(), StatusHeader, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Suppliers: the status field right after the name (a new field, with no column yet, when the sheet has none).</summary>
+    private void PlaceStatusField(IReadOnlyList<string> headers)
+    {
+        if (IsClients) return;
+        var all = Fields.ToList();
+        var status = all.OfType<NewFieldViewModel>().FirstOrDefault(f => IsStatusHeader(f.Caption))
+                     ?? new NewFieldViewModel { Caption = StatusHeader, Value = "", Index = -1 };
+        Fields.Remove(status);
+        int nameCol = NameColumn(headers);
+        int at = Fields.ToList().FindIndex(f => f is NewFieldViewModel n && n.Index == nameCol);
+        Fields.Insert(at < 0 ? Math.Min(1, Fields.Count) : at + 1, status);
+    }
+
+    /// <summary>Before a save: the status field gets its column (at the end of the sheet) once it has a value.</summary>
+    private void MaterializeStatus(DataSetViewModel page)
+    {
+        if (Fields.OfType<NewFieldViewModel>().FirstOrDefault(f => IsStatusHeader(f.Caption) && f.Index < 0) is not { } st) return;
+        if (Clean(st.Value).Length == 0) return;
+        page.EnsureColumn(StatusHeader);
+        st.Index = page.Headers.FindIndex(IsStatusHeader);
     }
 
     private readonly Dictionary<string, string> _bankValues = new(StringComparer.OrdinalIgnoreCase);
@@ -617,6 +681,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             {
                 if (e.PropertyName == nameof(NewFieldViewModel.Value)) _ = theme.UpdateAsync(nameField?.Value ?? "", templateField.Value);
             };
+        PlaceStatusField(Page?.Headers ?? []);
         IsOpen = true;
         OnPropertyChanged(nameof(CanExportRecord));
         return true;
@@ -670,6 +735,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
                 Fields.Add(_theme = new ThemeFieldViewModel(main, Title, values[i]));
         }
         if (suppliers && _theme == null) Fields.Add(_theme = new ThemeFieldViewModel(main, Title, "INVOICE"));
+        PlaceStatusField(Page?.Headers ?? []);
         IsOpen = true;
         OnPropertyChanged(nameof(CanExportRecord));
         return true;
@@ -697,7 +763,13 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     {
         ResolveUpdated();
         var values = (string[])_original.Clone();
-        foreach (var f in Fields.OfType<NewFieldViewModel>()) if (f.Index < values.Length) values[f.Index] = Clean(f.Value);
+        if (values.Length < page.Headers.Count)                        // a column added since it was loaded (Registration Status)
+        {
+            int old = values.Length;
+            Array.Resize(ref values, page.Headers.Count);
+            for (int k = old; k < values.Length; k++) values[k] = "";
+        }
+        foreach (var f in Fields.OfType<NewFieldViewModel>()) if (f.Index >= 0 && f.Index < values.Length) values[f.Index] = Clean(f.Value);
         // bank accounts: new columns (a second account ...) are added to the sheet
         foreach (var (header, value) in _bankValues)
         {
@@ -772,6 +844,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         if (page == null || IsBusy) return;
         Error = "";
         ExistingId = "";
+        if (_draftSave == null) MaterializeStatus(page);
         if (_draftSave != null) { SaveDraft(page); return; }
         if (_editId != null) { await SaveExistingAsync(page); return; }
         var fields = Fields.OfType<NewFieldViewModel>().ToList();
@@ -856,6 +929,14 @@ public sealed partial class ResearchView : ObservableObject
 
     public string Label => Loc.T("Claude.Research." + _item.Field);
     public string Value => _item.Value;
+    /// <summary>0.47.0: why it should change (the saved value, a conflict, the source) - Claude's note.</summary>
+    public string Note => _item.Note;
+    public bool HasNote => _item.Note.Trim().Length > 0 && CanUpdate;
+    /// <summary>"not found" is information, nothing to write.</summary>
+    public bool CanUpdate => !(_item.Field == "status" && System.Text.RegularExpressions.Regex.IsMatch(_item.Value, @"(?i)^\s*not\s*found\s*$"));
+    public System.Windows.FlowDirection Direction =>
+        _item.Value.Count(c => c is >= '\u0600' and <= '\u06FF') * 2 > _item.Value.Count(char.IsLetter)
+            ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
     public string Source => (_item.IsSuggestion ? Loc.T("Claude.SourceSuggested") : Loc.T("Claude.SourceOnline"))
                             + (Differs ? "  ·  " + Loc.T("Claude.DiffersSaved") : "");
     public string Url => _item.Url;

@@ -54,7 +54,7 @@ public sealed partial class NewFieldViewModel : ObservableObject
 {
     public required string Caption { get; init; }
     /// <summary>Column of the field in the sheet (party details editor).</summary>
-    public int Index { get; init; }
+    public int Index { get; set; }
     public bool IsLong { get; init; }
     public IReadOnlyList<string>? Options { get; init; }
     public bool IsChoice => Options != null;

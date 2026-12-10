@@ -193,6 +193,8 @@ public class ClaudeReviewTests
         Assert.True(ClaudeFinal.MostlyChinese("打款的资金用途写货款（Payment for goods），或者不写"));
         var p = ClaudeReview.ResearchPrompt("document.png", null, "Chinese Name: 示范贸易有限责任公司");
         Assert.Contains("ALREADY SAVED", p);
+        Assert.Contains("WITHOUT LOSING ANY FACT", p);
+        Assert.DoesNotContain("contact|", ClaudeReview.ResearchPrompt("document.png"));
         Assert.Contains("示范贸易有限责任公司", p);
         Assert.DoesNotContain("ALREADY SAVED", ClaudeReview.ResearchPrompt("document.png"));
         var rv = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":[{\"field\":\"status\",\"value\":\"not found\",\"source\":\"online\"}]}");

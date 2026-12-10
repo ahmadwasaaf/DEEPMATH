@@ -827,7 +827,7 @@ public sealed partial class MassInvoiceViewModel
             if (SupplierBanks.IsBankHeader(headers, c) || SupplierBanks.IsDefaultHeader(h) || h.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase)) continue;
             var v = (values[c] ?? "").Trim();
             if (v.Length == 0) continue;
-            if (v.Length > 1500) v = v[..1500] + " …";
+            if (v.Length > 6000) v = v[..6000] + " …";        // the whole Activities: Claude merges it with its findings
             sb.AppendLine(h + ": " + v.Replace("\r\n", " ").Replace('\n', ' '));
         }
         return sb.Length > 0 ? sb.ToString() : null;
@@ -1479,7 +1479,7 @@ public sealed partial class MassInvoiceViewModel
                 {
                     // checked in the form: its values as they are (bank accounts 2, 3 ... get their columns)
                     foreach (var (h, v) in d.Values)
-                        if (v.Trim().Length > 0 && SupplierBanks.ExtraNumber(h) > 0) page.EnsureColumn(h);
+                        if (v.Trim().Length > 0 && (SupplierBanks.ExtraNumber(h) > 0 || PartyFormViewModel.IsStatusHeader(h))) page.EnsureColumn(h);
                     var headers = page.Headers;
                     var values = new string[headers.Count];
                     for (int c = 0; c < values.Length; c++) values[c] = d.Values.TryGetValue(headers[c], out var v) ? v : "";
