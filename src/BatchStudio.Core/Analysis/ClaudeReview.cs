@@ -276,9 +276,9 @@ public static class ClaudeReview
 /// </summary>
 public sealed class ClaudeFinal
 {
-    /// <summary>0.46.0: more Chinese characters than Latin letters ("Mainland China (中国大陆)" already has its English).</summary>
+    /// <summary>0.46.0: Chinese is most of the text (twice the characters outweigh the Latin letters) ("Mainland China (中国大陆)" already has its English).</summary>
     public static bool MostlyChinese(string v) =>
-        Regex.Matches(v ?? "", @"[\u3400-\u9fff]").Count > Regex.Matches(v ?? "", @"[A-Za-z]").Count;
+        2 * Regex.Matches(v ?? "", @"[\u3400-\u9fff]").Count > Regex.Matches(v ?? "", @"[A-Za-z]").Count;   // a character says about a word
 
     /// <summary>0.44.0: the supplier's name, corrected by Claude from the document (WOCW → WDCW).</summary>
     public string Name { get; set; } = "";
