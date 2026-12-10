@@ -28,6 +28,8 @@ public sealed class ReviewResult
     /// <summary>A sure difference in the banking details: the row waits for the user.</summary>
     public bool HoldsBank => Ok && Findings.Any(f => f.IsRouting && f.IsSure);
     /// <summary>0.45.0: the registry (or a directory) says the company is deregistered / revoked / lapsed / dissolved.</summary>
+    /// <summary>0.46.0: the research found the company in no registry or directory at all.</summary>
+    public bool NotFoundAnywhere => Research.Any(x => x.Field == "status" && Regex.IsMatch(x.Value, @"(?i)^\s*not\s*found\s*$"));
     public ResearchItem? ClosedStatus => Research.FirstOrDefault(x => x.Field == "status" && ClaudeReview.IsClosedStatus(x.Value));
     /// <summary>0.39.0: what Claude found online for a new supplier (never banking data).</summary>
     public List<ResearchItem> Research { get; init; } = [];
@@ -65,14 +67,25 @@ public static class ClaudeReview
     /// 0.39.0 / 0.41.0: a new supplier: the review plus online research for the details the document does not give, the
     /// registered name looked for in official registries first, and a category from the program's own list.
     /// </summary>
-    public static string ResearchPrompt(string documentFile, IReadOnlyList<string>? categories = null) =>
-        Prompt(documentFile).TrimEnd() + "\n\n" + """
-        8. This supplier is NEW. After the review, research the company online (WebSearch / WebFetch) to complete
-           the details the document does not give. Search in this order:
+    public static string ResearchPrompt(string documentFile, IReadOnlyList<string>? categories = null, string? savedLeads = null) =>
+        Prompt(documentFile).TrimEnd() + "\n\n" + (string.IsNullOrWhiteSpace(savedLeads) ? "" : $$"""
+        8a. This supplier is ALREADY SAVED. Its saved record (below) gives leads: its Chinese name, address, activities
+            (a registration code, a website ...). Start from them: search the Chinese name and the registration code
+            first, VERIFY each fact against a source, and find the company's registration status from them. Report a
+            field only from a source you opened; when a source says something else than the saved record, say so in
+            "note". Never copy the saved text back as if you found it.
+            Saved record:
+            {{savedLeads.Trim()}}
+
+        """) + """
+        8. After the review, research the company online (WebSearch / WebFetch) to complete the details the document
+           does not give. Search in this order:
              a) official company registries: Hong Kong Companies Registry (cr.gov.hk, ICRIS / e-Search lists of new
                 companies), China's National Enterprise Credit Information system, other countries' registries;
              b) company directories (Hong Kong company directories, Qichacha / Tianyancha, OpenCorporates ...);
              c) the company's own website (its Chinese / local-language page) and its Alibaba / Made-in-China store.
+           A mainland Chinese name ends in 有限公司 or 有限责任公司: search both forms (and the city's name with it);
+           eulerpool, Qichacha (qcc.com), Aiqicha and Tianyancha pages give the registration code and status.
            Fields:
            - native_name : its CURRENT REGISTERED name in its own language. Hong Kong companies use traditional Chinese
                            characters (貿易有限公司). Give the source: "registry" (an official registry), "online" (a
@@ -92,7 +105,8 @@ public static class ClaudeReview
            - status      : its registration status as the registry (or a directory) gives it: active, or the word it
                            uses when it is not (deregistered, revoked, cancelled, dissolved, lapsed, struck off), with
                            the source; when sources disagree, give the one that is not active and say the other in "note".
-                           Leave it out when no source gives a status.
+                           Leave it out when no source gives a status. When NO registry or directory record of this
+                           company is found at all, give "not found" as its value.
            - category    : from the products it really makes or sells (its store pages, trade records), not from
                            the words of its name: the MOST SPECIFIC category of the list below that fits, copied
                            exactly (salon / barber chairs: the salon equipment one, not furniture). When the products
@@ -129,6 +143,8 @@ public static class ClaudeReview
         6b. Do not check business_category or activity (they are inferred on purpose).
         6d. Copy a value without the field's description around it (e.g. a trailing "...支行地址" = "address of the
             branch", "(美元)" after USD): the currency as its code (USD).
+        6f. The engine keeps the account type (Business Account ...) and the payment methods accepted (SWIFT, CHATS,
+            FPS ...) in "bank_info", not in bank_details: report them only when bank_info misses or misreads them.
         6e. A SWIFT/BIC is 8 or 11 characters. If the document itself writes an invalid one (10 characters ...), report
             it with kind "wrong", the document's text, and note "invalid in the document" - do not ask the engine to
             copy it.
@@ -156,6 +172,8 @@ public static class ClaudeReview
             ["company_address"] = r.Address,
             ["contact"] = r.Contact,
             ["bank_details"] = r.Bank,
+            // 0.46.0: the account type and the payment methods accepted are kept here, not in bank_details
+            ["bank_info"] = string.Join("\n", (r.Activity ?? "").Replace("\r", "").Split('\n').Where(l => l.TrimStart().StartsWith("Bank info:", StringComparison.OrdinalIgnoreCase))),
             ["other_accounts"] = new JsonArray([.. r.AltBanks.Select(b => (JsonNode?)JsonValue.Create(b))]),
         };
         return o.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
@@ -258,6 +276,10 @@ public static class ClaudeReview
 /// </summary>
 public sealed class ClaudeFinal
 {
+    /// <summary>0.46.0: more Chinese characters than Latin letters ("Mainland China (中国大陆)" already has its English).</summary>
+    public static bool MostlyChinese(string v) =>
+        Regex.Matches(v ?? "", @"[\u3400-\u9fff]").Count > Regex.Matches(v ?? "", @"[A-Za-z]").Count;
+
     /// <summary>0.44.0: the supplier's name, corrected by Claude from the document (WOCW → WDCW).</summary>
     public string Name { get; set; } = "";
     /// <summary>0.44.0: details found online that are not confirmed (native_name, address, activities, contact, category).</summary>
@@ -330,7 +352,7 @@ public sealed class ClaudeFinal
         {
             var lines = f.Bank.Replace("\r", "").Split('\n').ToList();
             int at = lines.FindIndex(l => SupplierEnrichment.Lines(l).FirstOrDefault() is { } b && string.Equals(b.Label, label, StringComparison.OrdinalIgnoreCase)
-                                          && Regex.IsMatch(b.Value, @"[\u3400-\u9fff]"));
+                                          && MostlyChinese(b.Value));
             if (at < 0) continue;
             var tl = label + " (translation)";
             if (lines.Any(l => l.TrimStart().StartsWith(tl + ":", StringComparison.OrdinalIgnoreCase))) continue;

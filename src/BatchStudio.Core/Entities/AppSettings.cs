@@ -79,6 +79,8 @@ public sealed class AppSettings
 
     /// <summary>0.39.0: Claude also researches new suppliers online (native name, address, activities, contact - never banking data).</summary>
     public bool ClaudeResearch { get; set; } = true;
+    /// <summary>0.46.0: the Claude box of the supplier form open (true) or closed to one line.</summary>
+    public bool ClaudeBoxOpen { get; set; } = true;
 
     /// <summary>Windows notification for each new email (Google account in Settings).</summary>
     public bool MailToasts { get; set; } = true;

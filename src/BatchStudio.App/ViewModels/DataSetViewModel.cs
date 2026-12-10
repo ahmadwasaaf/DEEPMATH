@@ -617,6 +617,75 @@ public sealed partial class DataSetViewModel : ObservableObject
     /// <summary>The same Desktop PDF from a supplier form (Mass Invoice / New Invoice / review): returns the done message.</summary>
     public Task<string?> ExportBankPdfAsync(Func<string, string> get, BankAccountViewModel account) => ExportBankAsync(get, Headers, account);
 
+    /// <summary>
+    /// 0.46.0: the saved record of supplier <paramref name="id"/> as "DEEPMATH &lt;supplier&gt;.pdf" on the Desktop, in the
+    /// supplier form's order (every banking paragraph, the active one marked; the theme after the template). Returns the
+    /// done message, or null.
+    /// </summary>
+    public async Task<string?> ExportSupplierPdfAsync(string id)
+    {
+        var headers = Headers;
+        if (RecordValues(id) is not { } values) { Dialogs.Error(Loc.T("SupplierPdf.NotSaved")); return null; }
+        string V(int i) => i >= 0 && i < values.Length ? (values[i] ?? "").Replace("\r\n", "\n").Trim() : "";
+        string name = V(1);
+        if (name.Length == 0) { Dialogs.Error(Loc.T("BankPdf.NoName")); return null; }
+        string template = headers.FindIndex(h => h.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase)) is var tc and >= 0 ? V(tc) : "";
+        int? theme = _main.ThemeFor(name, template.Length > 0 ? template : "INVOICE");
+        var row = values.Select(v => v ?? "").ToList();
+        var accounts = SupplierBanks.Accounts(headers, row).Where(a => a.Text.Trim().Length > 0).ToList();
+        int active = accounts.Count > 0 ? SupplierBanks.DefaultNumber(headers, row, accounts) : 0;
+        static List<string> Lines(string v) => v.Length == 0 ? [] : v.Split('\n').Select(l => l.TrimEnd()).ToList();
+        var sections = new List<SupplierRecordPdf.Section>();
+        bool banksDone = false;
+        for (int i = 1; i < headers.Count; i++)
+        {
+            var h = headers[i];
+            if (SupplierBanks.IsDefaultHeader(h)) continue;
+            if (SupplierBanks.IsBankHeader(headers, i))
+            {
+                if (banksDone) continue;
+                banksDone = true;
+                foreach (var a in accounts)
+                    sections.Add(new SupplierRecordPdf.Section(SupplierBanks.HeaderFor(a.Number)
+                        + (accounts.Count > 1 && a.Number == active ? "  ·  Active" : ""), Lines(a.Text.Replace("\r\n", "\n").Trim()),
+                        Highlight: accounts.Count > 1 && a.Number == active));
+                if (accounts.Count == 0) sections.Add(new SupplierRecordPdf.Section(SupplierBanks.BaseHeader, []));
+                continue;
+            }
+            sections.Add(new SupplierRecordPdf.Section(h, Lines(V(i))));
+            if (h.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase))
+                sections.Add(new SupplierRecordPdf.Section("Theme", theme is int t ? new[] { SupplierRecordPdf.Hex(t) } : new[] { "-" }, theme));
+        }
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var pdf = BankAccountPdf.FreePath(desktop, SupplierRecordPdf.FileName(name));
+        string subtitle = $"{V(0)}  ·  Supplier record  ·  {DateTime.Now:yyyy-MM-dd}";
+        Status = Loc.T("SupplierPdf.Exporting");
+        try
+        {
+            await Task.Run(() =>
+            {
+                Exception? error = null;
+                var th = new Thread(() =>
+                {
+                    try { SupplierRecordPdf.Export(name, subtitle, sections, theme, pdf); }
+                    catch (Exception ex) { error = ex; }
+                });
+                th.SetApartmentState(ApartmentState.STA);
+                th.Start();
+                th.Join();
+                if (error != null) throw error;
+            });
+            Status = Loc.F("BankPdf.Done", Path.GetFileName(pdf));
+            return Status;
+        }
+        catch (Exception ex)
+        {
+            Status = "";
+            Dialogs.Error(Loc.F("BankPdf.Failed", ex.Message));
+            return null;
+        }
+    }
+
     /// <summary>Column for this header, added to the table when new (written to the sheet on save). Returns its name.</summary>
     public string EnsureColumn(string header)
     {

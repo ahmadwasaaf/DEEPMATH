@@ -167,6 +167,26 @@
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
+                <!-- 0.46.0: the saved record as "DEEPMATH <supplier>.pdf" on the Desktop -->
+                <Button Command="{Binding ExportRecordCommand}" ToolTip="{DynamicResource SupplierPdf.Tip}" Cursor="Hand" Margin="4,0,0,0"
+                        VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="{Binding CanExportRecord, Converter={StaticResource BoolToVis}}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Width="26" Height="26" CornerRadius="6" Background="Transparent">
+                                <Image x:Name="Ic" Source="pack://application:,,,/BatchStudio;component/Assets/deepmath.png" Width="18" Height="18"
+                                       RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrandSoftBrush}" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsExportingRecord}" Value="True">
+                                    <Setter TargetName="Ic" Property="Opacity" Value="0.35" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
             </DockPanel>
             <!-- Review: a blocked document's state, the document (click opens it), the conflict in full -->
             <TextBlock Text="{Binding Subtitle}" Foreground="#EF5350" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"
@@ -209,7 +229,41 @@
                 <Border Padding="12,10" CornerRadius="6" Background="#1A2EA043" BorderBrush="#552EA043" BorderThickness="1" Margin="0,10,6,0"
                         Visibility="{Binding HasClaude, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
-                        <TextBlock Text="{DynamicResource Claude.FormTitle}" FontWeight="SemiBold" Foreground="{StaticResource GoodBrush}" />
+                        <!-- 0.46.0: the arrow at the top right opens / closes the box (closed: one line) -->
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Command="{Binding ToggleClaudeCommand}" Cursor="Hand" Margin="8,-2,-4,0" VerticalAlignment="Top"
+                                    ToolTip="{DynamicResource Claude.BoxToggleTip}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Width="24" Height="22" CornerRadius="5" Background="#22FFFFFF">
+                                            <TextBlock x:Name="Ic" Style="{StaticResource Icon}" Text="&#xE70E;" FontSize="11"
+                                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#44FFFFFF" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding ClaudeOpen}" Value="False">
+                                                <Setter TargetName="Ic" Property="Text" Value="&#xE70D;" />
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <TextBlock FontWeight="SemiBold" Foreground="{StaticResource GoodBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{DynamicResource Claude.FormTitle}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ClaudeOpen}" Value="False">
+                                                <Setter Property="Text" Value="{Binding ClaudeLine}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DockPanel>
+                        <StackPanel Visibility="{Binding ClaudeOpen, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{Binding ClaudeSummary}" Style="{StaticResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,3,0,0" FlowDirection="LeftToRight" />
                         <ScrollViewer VerticalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding ClaudeFindings}">
@@ -242,7 +296,7 @@
                         </ScrollViewer>
                         <!-- 0.39.0: a new supplier's details found online (never banking data): "Use" puts one in its field -->
                         <StackPanel Visibility="{Binding HasResearch, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
-                            <TextBlock Text="{DynamicResource Claude.ResearchTitle}" FontWeight="SemiBold" Foreground="{StaticResource GoodBrush}" />
+                            <TextBlock Text="{Binding ResearchTitle}" FontWeight="SemiBold" Foreground="{StaticResource GoodBrush}" />
                             <ScrollViewer VerticalScrollBarVisibility="Disabled">
                                 <ItemsControl ItemsSource="{Binding ClaudeResearch}">
                                     <ItemsControl.ItemTemplate>
@@ -267,6 +321,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
+                        </StackPanel>
                         </StackPanel>
                     </StackPanel>
                 </Border>

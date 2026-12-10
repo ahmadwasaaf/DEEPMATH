@@ -38,7 +38,7 @@ public static class ClaudeReviewer
     }
 
     public static async Task<ReviewResult> ReviewAsync(string claude, AnalysisResult r, string documentPath, CancellationToken ct, bool research = false,
-        IReadOnlyList<string>? categories = null)
+        IReadOnlyList<string>? categories = null, string? savedLeads = null)
     {
         var sw = Stopwatch.StartNew();
         var dir = Path.Combine(Path.GetTempPath(), "DEEPMATH_review", Guid.NewGuid().ToString("N"));
@@ -65,7 +65,7 @@ public static class ClaudeReviewer
             var tools = research ? "Read,WebSearch,WebFetch" : "Read";
             foreach (var a in new[] { "-p", "--tools", tools, "--allowedTools", tools, "--output-format", "json" }) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi) ?? throw new InvalidOperationException("Claude Code did not start.");
-            await p.StandardInput.WriteAsync(research ? ClaudeReview.ResearchPrompt(doc, categories) : ClaudeReview.Prompt(doc));
+            await p.StandardInput.WriteAsync(research ? ClaudeReview.ResearchPrompt(doc, categories, savedLeads) : ClaudeReview.Prompt(doc));
             p.StandardInput.Close();
             var outTask = p.StandardOutput.ReadToEndAsync();
             var errTask = p.StandardError.ReadToEndAsync();

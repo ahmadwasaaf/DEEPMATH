@@ -185,4 +185,20 @@ public class ClaudeReviewTests
         Assert.Null(ok.ClosedStatus);
         Assert.Contains("deregistered", ClaudeReview.ResearchPrompt("document.png"));
     }
+
+    [Fact]
+    public void Saved_leads_translation_rule_and_not_found()
+    {
+        Assert.False(ClaudeFinal.MostlyChinese("Mainland China (中国大陆)"));
+        Assert.True(ClaudeFinal.MostlyChinese("打款的资金用途写货款（Payment for goods），或者不写"));
+        var p = ClaudeReview.ResearchPrompt("document.png", null, "Chinese Name: 示范贸易有限责任公司");
+        Assert.Contains("ALREADY SAVED", p);
+        Assert.Contains("示范贸易有限责任公司", p);
+        Assert.DoesNotContain("ALREADY SAVED", ClaudeReview.ResearchPrompt("document.png"));
+        var rv = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":[{\"field\":\"status\",\"value\":\"not found\",\"source\":\"online\"}]}");
+        Assert.True(rv.NotFoundAnywhere);
+        Assert.Null(rv.ClosedStatus);
+        var r = new AnalysisResult { Bank = "Account Number: 123", Activity = "Bank info: Business Account; accepts SWIFT" };
+        Assert.Contains("Business Account", ClaudeReview.EngineJson(r));
+    }
 }

@@ -375,6 +375,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             if (Result.AltBanks.Count > 0) list.Add(Loc.F("Analysis.AltAccounts", Result.AltBanks.Count));
             return list.Distinct().ToList();
         }
+        if (Review is { Ok: true, NotFoundAnywhere: true }) list.Add(Loc.T("Claude.NotFoundAnywhere"));
         if (Review is { Ok: true, ClosedStatus: { } cs })
             list.Add(Loc.F("Claude.CompanyClosed", cs.Value) + (cs.Url.Length > 0 ? " (" + cs.Url + ")" : ""));
         if (Match.Note.Length > 0 && !(Match.Note == "Analysis.NoteNoAmount" && Amount != null)) list.Add(Loc.T(Match.Note));
@@ -588,6 +589,12 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>0.43.0: "Claude &lt;file&gt;.txt" from the row (next to the engine's arrow).</summary>
     [RelayCommand]
     private void ExportClaude() => _owner.ExportClaudeFrom(this);
+
+    /// <summary>0.46.0: the row's supplier is saved: its record can go out as "DEEPMATH &lt;supplier&gt;.pdf".</summary>
+    public bool HasSavedRecord => Match.Supplier != null && !HasConflict;
+
+    [RelayCommand]
+    private Task ExportRecord() => _owner.ExportSupplierRecordAsync(this);
     public bool HasClaudeExport => Review is { Ok: true };
 
     [RelayCommand]
@@ -803,6 +810,38 @@ public sealed partial class MassInvoiceViewModel
         Regex.Replace(name ?? "", @"^\s*(?:beneficiary\s+)?(?:customer|name|company|beneficiary|account\s*name|payee)\s*[:：]\s*", "", RegexOptions.IgnoreCase).Trim();
 
     /// <summary>0.40.0: "Claude &lt;file&gt;.txt" on the Desktop: what Claude finally approved, next to the engine's export.</summary>
+    /// <summary>
+    /// 0.46.0: a saved supplier's own record (Chinese name, address, category, activities) as leads for Claude's research:
+    /// it verifies them and finds the registration status from them, instead of searching from nothing.
+    /// </summary>
+    private string? SavedLeads(AnalysisItemViewModel item)
+    {
+        if (item.Match.Supplier is not { } sup) return null;
+        var page = Main.DataPages.FirstOrDefault(p => p.Session.Definition.Key == "suppliers");
+        if (page?.RecordValues(sup.Id) is not { } values) return null;
+        var headers = page.Headers;
+        var sb = new System.Text.StringBuilder();
+        for (int c = 1; c < headers.Count && c < values.Length; c++)
+        {
+            var h = headers[c];
+            if (SupplierBanks.IsBankHeader(headers, c) || SupplierBanks.IsDefaultHeader(h) || h.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase)) continue;
+            var v = (values[c] ?? "").Trim();
+            if (v.Length == 0) continue;
+            if (v.Length > 1500) v = v[..1500] + " …";
+            sb.AppendLine(h + ": " + v.Replace("\r\n", " ").Replace('\n', ' '));
+        }
+        return sb.Length > 0 ? sb.ToString() : null;
+    }
+
+    internal async Task ExportSupplierRecordAsync(AnalysisItemViewModel item)
+    {
+        if (item.Match.Supplier is not { } sup) return;
+        var page = Main.DataPages.FirstOrDefault(p => p.Session.Definition.Key == "suppliers");
+        if (page == null) return;
+        ReviewNote = Loc.T("SupplierPdf.Exporting");
+        ReviewNote = await page.ExportSupplierPdfAsync(sup.Id) ?? "";
+    }
+
     internal void ExportClaudeFrom(AnalysisItemViewModel item)
     {
         try { ExportClaude(item); }
@@ -1200,7 +1239,7 @@ public sealed partial class MassInvoiceViewModel
                 bool research = Main.Settings.ClaudeResearch && (i.IsNewSupplier || only != null) && !i.IsTestDocument;
                 if (research) ClaudeStatus = Loc.F("Claude.ProgressResearch", done, todo.Count);
                 var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token, research,
-                    research ? _categories.Select(c => c.Text).ToList() : null);
+                    research ? _categories.Select(c => c.Text).ToList() : null, research ? SavedLeads(i) : null);
                 i.Reviewing = false;
                 i.Review = res;
                 if (res.Ok && res.Findings.Count > 0) diffs++;

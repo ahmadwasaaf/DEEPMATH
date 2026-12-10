@@ -160,6 +160,8 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     /// <summary>0.39.0: what Claude found online for a new supplier; "Use" puts it in its field (an empty one; Activities gets a new line).</summary>
     public ObservableCollection<ResearchView> ClaudeResearch { get; } = [];
     [ObservableProperty] private bool _hasResearch;
+    /// <summary>0.46.0: "Found online (new supplier)" / "Found online" for a saved supplier.</summary>
+    [ObservableProperty] private string _researchTitle = "";
 
     public void SetClaudeReview(BatchStudio.Core.Analysis.ReviewResult? review, Func<BatchStudio.Core.Analysis.ReviewFinding, bool>? covered)
     {
@@ -173,10 +175,38 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             return;
         }
         foreach (var f in review.Findings) ClaudeFindings.Add(new ClaudeFindingView(f, covered?.Invoke(f) == true));
-        foreach (var r in review.Research) ClaudeResearch.Add(new ResearchView(r, UseResearch));
+        foreach (var r in review.Research) ClaudeResearch.Add(new ResearchView(r, UseResearch, IsEdit && DiffersFromSaved(r)));
         HasResearch = ClaudeResearch.Count > 0;
+        ResearchTitle = Loc.T(IsEdit ? "Claude.ResearchTitleKnown" : "Claude.ResearchTitle");
         ClaudeSummary = review.Findings.Count == 0 ? Loc.T("Claude.FormAgrees") : review.Summary;
         HasClaude = true;
+        // 0.46.0: one line when closed; open by itself when a difference is still to decide
+        int open = ClaudeFindings.Count(f => !f.Covered);
+        var parts = new List<string> { Loc.T("Claude.BoxTitle") };
+        parts.Add(review.Findings.Count == 0 ? Loc.T("Claude.BoxAgrees") : Loc.F("Claude.BoxDiffs", review.Findings.Count));
+        if (ClaudeResearch.Count > 0) parts.Add(Loc.F("Claude.BoxOnline", ClaudeResearch.Count));
+        ClaudeLine = string.Join("  ·  ", parts);
+        ClaudeOpen = open > 0 || main.Settings.ClaudeBoxOpen;
+    }
+
+    /// <summary>0.46.0: a saved supplier's field that has a value other than the one found online (shown, never changed).</summary>
+    private bool DiffersFromSaved(BatchStudio.Core.Analysis.ResearchItem r)
+    {
+        static string K(string v) => System.Text.RegularExpressions.Regex.Replace((v ?? "").ToUpperInvariant(), @"[^\p{L}\p{N}]", "");
+        bool Is(NewFieldViewModel f, params string[] words) => words.Any(w => f.Caption.Contains(w, StringComparison.OrdinalIgnoreCase));
+        var fields = Fields.OfType<NewFieldViewModel>().ToList();
+        NewFieldViewModel? target = r.Field switch
+        {
+            "native_name" => fields.FirstOrDefault(f => Is(f, "Chinese", "Native", "Local")),
+            "address" => fields.FirstOrDefault(f => Is(f, "Address") && !Is(f, "Bank")),
+            "category" => fields.FirstOrDefault(f => Is(f, "Category")),
+            _ => null,
+        };
+        var saved = K(target?.Value ?? "");
+        var found = K(r.Value);
+        if (saved.Length == 0 || found.Length == 0) return false;
+        if (r.Field == "address") saved = saved.Replace("COMPANYADDRESS", "");
+        return !saved.Contains(found) && !found.Contains(saved);
     }
 
     /// <summary>A detail found online into the form: native name / address only into an empty field; activities and contact as a new line of Activities.</summary>
@@ -204,6 +234,33 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             target.Value = now.Length == 0 ? r.Value : now + "\n" + r.Value;
         }
         return "";
+    }
+
+    // ------------------------------------------------------------------ 0.46.0: the saved record as a PDF
+    /// <summary>A saved supplier (not a client, not a new one): its record can go out as "DEEPMATH &lt;supplier&gt;.pdf".</summary>
+    public bool CanExportRecord => IsOpen && IsEdit && !IsClients;
+    partial void OnIsOpenChanged(bool value) => OnPropertyChanged(nameof(CanExportRecord));
+    [ObservableProperty] private bool _isExportingRecord;
+
+    [RelayCommand]
+    private async Task ExportRecordAsync()
+    {
+        if (!CanExportRecord || IsExportingRecord || _editId == null || Page is not { } page) return;
+        IsExportingRecord = true;
+        try { if (await page.ExportSupplierPdfAsync(_editId) is { } done) Info = done; }
+        finally { IsExportingRecord = false; }
+    }
+
+    // ------------------------------------------------------------------ 0.46.0: the Claude box opens / closes
+    [ObservableProperty] private bool _claudeOpen = true;
+    [ObservableProperty] private string _claudeLine = "";
+
+    [RelayCommand]
+    private void ToggleClaude()
+    {
+        ClaudeOpen = !ClaudeOpen;
+        main.Settings.ClaudeBoxOpen = ClaudeOpen;        // the next forms open the same way
+        main.SaveSettings();
     }
 
     [RelayCommand]
@@ -463,6 +520,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             };
         }
         IsOpen = true;
+        OnPropertyChanged(nameof(CanExportRecord));
         return true;
     }
 
@@ -560,6 +618,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
                 if (e.PropertyName == nameof(NewFieldViewModel.Value)) _ = theme.UpdateAsync(nameField?.Value ?? "", templateField.Value);
             };
         IsOpen = true;
+        OnPropertyChanged(nameof(CanExportRecord));
         return true;
     }
 
@@ -612,6 +671,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         }
         if (suppliers && _theme == null) Fields.Add(_theme = new ThemeFieldViewModel(main, Title, "INVOICE"));
         IsOpen = true;
+        OnPropertyChanged(nameof(CanExportRecord));
         return true;
     }
 
@@ -784,15 +844,20 @@ public sealed partial class ResearchView : ObservableObject
     private readonly BatchStudio.Core.Analysis.ResearchItem _item;
     private readonly Func<BatchStudio.Core.Analysis.ResearchItem, string> _use;
 
-    public ResearchView(BatchStudio.Core.Analysis.ResearchItem item, Func<BatchStudio.Core.Analysis.ResearchItem, string> use)
+    public ResearchView(BatchStudio.Core.Analysis.ResearchItem item, Func<BatchStudio.Core.Analysis.ResearchItem, string> use, bool differs = false)
     {
         _item = item;
         _use = use;
+        Differs = differs;
     }
+
+    /// <summary>0.46.0: the saved supplier has another value here (the saved one stays).</summary>
+    public bool Differs { get; }
 
     public string Label => Loc.T("Claude.Research." + _item.Field);
     public string Value => _item.Value;
-    public string Source => _item.IsSuggestion ? Loc.T("Claude.SourceSuggested") : Loc.T("Claude.SourceOnline");
+    public string Source => (_item.IsSuggestion ? Loc.T("Claude.SourceSuggested") : Loc.T("Claude.SourceOnline"))
+                            + (Differs ? "  ·  " + Loc.T("Claude.DiffersSaved") : "");
     public string Url => _item.Url;
     public bool HasUrl => _item.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
     [ObservableProperty] private bool _used;

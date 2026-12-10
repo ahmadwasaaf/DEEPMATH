@@ -389,7 +389,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="{StaticResource Analysis.ColFile}" HeaderTemplate="{StaticResource CenterHeader}" Width="172">
+                            <DataGridTemplateColumn Header="{StaticResource Analysis.ColFile}" HeaderTemplate="{StaticResource CenterHeader}" Width="196">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <!-- click: opens the document; a packaged one shows a small green "Moved" beside its name -->
@@ -423,6 +423,23 @@
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsMouseOver" Value="True">
                                                                 <Setter TargetName="Bd" Property="Background" Value="#33D97757" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                            <!-- 0.46.0: the saved supplier's record as "DEEPMATH <supplier>.pdf" on the Desktop -->
+                                            <Button Command="{Binding ExportRecordCommand}" ToolTip="{DynamicResource SupplierPdf.Tip}" Cursor="Hand" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                    Visibility="{Binding HasSavedRecord, Converter={StaticResource BoolToVis}}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="Bd" Width="20" Height="20" CornerRadius="5" Background="Transparent">
+                                                            <Image Source="pack://application:,,,/BatchStudio;component/Assets/deepmath.png" Width="14" Height="14"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrandSoftBrush}" />
                                                             </Trigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>
