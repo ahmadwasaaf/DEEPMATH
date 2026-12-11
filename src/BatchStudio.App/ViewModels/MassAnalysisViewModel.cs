@@ -817,20 +817,7 @@ public sealed partial class MassInvoiceViewModel
     private string? SavedLeads(AnalysisItemViewModel item)
     {
         if (item.Match.Supplier is not { } sup) return null;
-        var page = Main.DataPages.FirstOrDefault(p => p.Session.Definition.Key == "suppliers");
-        if (page?.RecordValues(sup.Id) is not { } values) return null;
-        var headers = page.Headers;
-        var sb = new System.Text.StringBuilder();
-        for (int c = 1; c < headers.Count && c < values.Length; c++)
-        {
-            var h = headers[c];
-            if (SupplierBanks.IsBankHeader(headers, c) || SupplierBanks.IsDefaultHeader(h) || h.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase)) continue;
-            var v = (values[c] ?? "").Trim();
-            if (v.Length == 0) continue;
-            if (v.Length > 6000) v = v[..6000] + " …";        // the whole Activities: Claude merges it with its findings
-            sb.AppendLine(h + ": " + v.Replace("\r\n", " ").Replace('\n', ' '));
-        }
-        return sb.Length > 0 ? sb.ToString() : null;
+        return Main.DataPages.FirstOrDefault(p => p.Session.Definition.Key == "suppliers")?.SavedLeadsFor(sup.Id);
     }
 
     internal async Task ExportSupplierRecordAsync(AnalysisItemViewModel item)

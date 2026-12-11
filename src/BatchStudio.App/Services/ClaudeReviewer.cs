@@ -93,6 +93,60 @@ public static class ClaudeReviewer
         }
     }
 
+    /// <summary>
+    /// 0.48.0: a saved supplier's profile brought up to date (the Suppliers page's ✳): no document - Claude searches the web
+    /// from the saved record and answers with per-field proposals (never banking data).
+    /// </summary>
+    public static async Task<ReviewResult> ProfileAsync(string claude, string supplierName, string savedLeads, IReadOnlyList<string>? categories, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var dir = Path.Combine(Path.GetTempPath(), "DEEPMATH_review", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var psi = new ProcessStartInfo(claude)
+            {
+                WorkingDirectory = dir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardInputEncoding = new UTF8Encoding(false),
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            const string tools = "WebSearch,WebFetch";
+            foreach (var a in new[] { "-p", "--tools", tools, "--allowedTools", tools, "--output-format", "json" }) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi) ?? throw new InvalidOperationException("Claude Code did not start.");
+            await p.StandardInput.WriteAsync(ClaudeReview.ProfilePrompt(supplierName, savedLeads, categories));
+            p.StandardInput.Close();
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            var errTask = p.StandardError.ReadToEndAsync();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(ResearchTimeoutSeconds));
+            try { await p.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException)
+            {
+                try { p.Kill(true); } catch { }
+                if (ct.IsCancellationRequested) throw;
+                return new ReviewResult { Error = "timeout", Seconds = sw.Elapsed.TotalSeconds };
+            }
+            var output = await outTask;
+            var err = await errTask;
+            var res = output.Trim().Length > 0 ? ClaudeReview.Parse(output)
+                    : new ReviewResult { Error = err.Trim().Length > 0 ? err.Trim() : "no answer" };
+            res.Seconds = sw.Elapsed.TotalSeconds;
+            return res;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { return new ReviewResult { Error = ex.Message, Seconds = sw.Elapsed.TotalSeconds }; }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
     /// <summary>The document in the temp folder, as Claude can read it; null for a type it cannot.</summary>
     private static string? PrepareDocument(string path, string dir)
     {

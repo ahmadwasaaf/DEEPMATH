@@ -203,4 +203,19 @@ public class ClaudeReviewTests
         var r = new AnalysisResult { Bank = "Account Number: 123", Activity = "Bank info: Business Account; accepts SWIFT" };
         Assert.Contains("Business Account", ClaudeReview.EngineJson(r));
     }
+
+    [Fact]
+    public void Profile_prompt_and_english_address()
+    {
+        var p = ClaudeReview.ProfilePrompt("DEMO TRADING CO.,LTD", "Chinese Name: 示范贸易有限责任公司");
+        Assert.Contains("NO document", p);
+        Assert.Contains("ALREADY SAVED", p);
+        Assert.Contains("ENGLISH / Latin letters only", p);
+        var rv = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":["
+            + "{\"field\":\"address\",\"value\":\"黄河北路, 天元区 (Huanghe North Road, Tianyuan District)\",\"source\":\"online\"},"
+            + "{\"field\":\"native_name\",\"value\":\"示范贸易有限责任公司\",\"source\":\"registry\"}]}");
+        Assert.Equal("Huanghe North Road, Tianyuan District", rv.Research.Single(x => x.Field == "address").Value);
+        var only = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":[{\"field\":\"address\",\"value\":\"黄河北路\",\"source\":\"online\"}]}");
+        Assert.Empty(only.Research);
+    }
 }

@@ -330,7 +330,7 @@
                                                             </Button.Style>
                                                         </Button>
                                                         <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center">
-                                                            <Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding Source, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                            <Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding Source, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" /><Run Text="{Binding Unconfirmed, Mode=OneWay}" Foreground="#F0A030" FontWeight="SemiBold" />
                                                         </TextBlock>
                                                     </DockPanel>
                                                     <TextBox Text="{Binding Value, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"

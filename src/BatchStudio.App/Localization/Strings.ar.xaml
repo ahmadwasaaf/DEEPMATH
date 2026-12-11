@@ -880,6 +880,10 @@
     <sys:String x:Key="Claude.Update">Update</sys:String>
     <sys:String x:Key="Claude.Updated">Updated ✓</sys:String>
     <sys:String x:Key="Claude.UpdateTip">حط القيمة دي في الحقل (Save يحفظها)</sys:String>
+    <sys:String x:Key="Claude.ResearchTip">Claude يحدّث بيانات المورد: يبحث على النت من البيانات المحفوظة ويقترح كل تغيير بزرار Update (البيانات البنكية مش بتتلمس)</sys:String>
+    <sys:String x:Key="Claude.Researching">Claude بيبحث على النت ويقارن بالبيانات المحفوظة … (حوالي دقيقة)</sys:String>
+    <sys:String x:Key="Claude.ProfileUpToDate">البيانات المحفوظة محدّثة - مفيش حاجة تتغير.</sys:String>
+    <sys:String x:Key="Claude.Failed">Claude ماقدرش يكمّل: {0}</sys:String>
     <sys:String x:Key="Claude.DiffersSaved">مختلف عن المحفوظ</sys:String>
     <sys:String x:Key="SupplierPdf.Tip">بيانات المورد المحفوظة كملف PDF على سطح المكتب (تبعته للمورد يراجعه)</sys:String>
     <sys:String x:Key="SupplierPdf.Exporting">بيتعمل PDF المورد …</sys:String>

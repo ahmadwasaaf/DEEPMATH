@@ -68,7 +68,25 @@ public static class ClaudeReview
     /// registered name looked for in official registries first, and a category from the program's own list.
     /// </summary>
     public static string ResearchPrompt(string documentFile, IReadOnlyList<string>? categories = null, string? savedLeads = null) =>
-        Prompt(documentFile).TrimEnd() + "\n\n" + (string.IsNullOrWhiteSpace(savedLeads) ? "" : $$"""
+        Prompt(documentFile).TrimEnd() + "\n\n" + ResearchPart(categories, savedLeads);
+
+    /// <summary>
+    /// 0.48.0: a saved supplier's profile brought up to date from the Suppliers page - no document, no review: the online
+    /// research and the consolidation with its saved record only (its banking details are never touched).
+    /// </summary>
+    public static string ProfilePrompt(string supplierName, string savedLeads, IReadOnlyList<string>? categories = null) => $$"""
+        You are the researcher for DEEPMATH, a program that keeps a record of each supplier.
+        There is NO document this time and nothing to review: bring the saved record of the supplier
+        "{{supplierName.Trim()}}" up to date from online sources, as steps 8a and 8 below say.
+        Never propose anything about its banking details.
+
+        Answer with ONLY one JSON object and nothing else:
+        {"verdict":"ok","findings":[],"summary":"one or two short sentences on what you found","research":[...]}
+
+        """ + ResearchPart(categories, savedLeads);
+
+    private static string ResearchPart(IReadOnlyList<string>? categories, string? savedLeads) =>
+        (string.IsNullOrWhiteSpace(savedLeads) ? "" : $$"""
         8a. This supplier is ALREADY SAVED (its record below). Work with two sources: the saved record and what you
             find online. Start from the saved leads (Chinese name, registration code, website) to find the company,
             VERIFY each saved fact against a source, and find its registration status.
@@ -110,6 +128,9 @@ public static class ClaudeReview
                            Only when nothing is found, give your closest translation with source "suggested_translation".
            - address     : the company's full address, ONLY when the document gives none. Its supplier pages on
                            Made-in-China / Alibaba / 1688 often give the factory's full address (street and number).
+                           Write it in ENGLISH / Latin letters only (pinyin for Chinese place names: "No. 1318 Huanghe
+                           North Road, Tianyuan District, Zhuzhou, Hunan, China"), never in Chinese characters; the
+                           address in Chinese, when useful, goes inside the activities paragraph.
            - activities  : a paragraph IN ARABIC (Modern Standard Arabic) on what the company does: its products, where
                            it is, when it was founded, its registration code, its website, phone and e-mail - only
                            facts you found (a saved supplier: the consolidated paragraph of 8a). When no activity is
@@ -229,7 +250,14 @@ public static class ClaudeReview
                     if (IsBankField(field)) continue;
                     var src = S("source").ToLowerInvariant() switch { "suggested_translation" => "suggested_translation", "registry" => "registry", _ => "online" };
                     var conf = f["confirmed"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) ? cb : src == "registry";
-                    research.Add(new ResearchItem(field, S("value"), src, S("url")) { Note = S("note"), Confirmed = conf && src != "suggested_translation" });
+                    var value = S("value");
+                    if (field == "address" && Regex.IsMatch(value, @"[\u3400-\u9fff]"))      // 0.48.0: the address in English only
+                    {
+                        var latin = Regex.Match(value, @"\(([^()]*[A-Za-z][^()]*)\)");
+                        if (!latin.Success) continue;
+                        value = latin.Groups[1].Value.Trim();
+                    }
+                    research.Add(new ResearchItem(field, value, src, S("url")) { Note = S("note"), Confirmed = conf && src != "suggested_translation" });
                 }
             var translations = new List<(string Label, string Text)>();
             if (o["translations"] is JsonArray ta)

@@ -414,6 +414,45 @@ public sealed partial class DataSetViewModel : ObservableObject
     /// <summary>Changes whenever data changes, so the bank-count badges of the list are recomputed.</summary>
     [ObservableProperty] private int _badgeVersion;
 
+    /// <summary>
+    /// 0.46.0 / 0.48.0: a saved supplier's own record (Chinese name, address, status, category, activities - not its banking
+    /// details or template) as leads for Claude's research and consolidation.
+    /// </summary>
+    public string? SavedLeadsFor(string id)
+    {
+        if (RecordValues(id) is not { } values) return null;
+        var headers = Headers;
+        var sb = new System.Text.StringBuilder();
+        for (int c = 1; c < headers.Count && c < values.Length; c++)
+        {
+            var h = headers[c];
+            if (SupplierBanks.IsBankHeader(headers, c) || SupplierBanks.IsDefaultHeader(h) || h.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase)) continue;
+            var v = (values[c] ?? "").Trim();
+            if (v.Length == 0) continue;
+            if (v.Length > 6000) v = v[..6000] + " …";        // the whole Activities: Claude merges it with its findings
+            sb.AppendLine(h + ": " + v.Replace("\r\n", " ").Replace('\n', ' '));
+        }
+        return sb.Length > 0 ? sb.ToString() : null;
+    }
+
+    // ------------------------------------------------------------------ 0.48.0: Claude on the Suppliers page
+    /// <summary>The icon beside "Details": the selected supplier's profile brought up to date by Claude (online research
+    /// and consolidation with its saved record) in the supplier form, with an Update button per field.</summary>
+    [ObservableProperty] private bool _isResearching;
+
+    [RelayCommand]
+    private async Task ResearchSelectedAsync()
+    {
+        if (!CanExportSelectedRecord || IsResearching) return;
+        if (ClaudeReviewer.Find() == null) { Dialogs.Info(Loc.T("Claude.NotInstalled")); return; }
+        if (IsDirty) await SaveAsync();
+        var id = (SelectedRow![ColName(0)] as string ?? "").Trim();
+        if (!_main.ShowParty("SUPPLIERS", id, null)) return;
+        IsResearching = true;
+        try { await _main.PartyDetails.RefreshProfileAsync(); }
+        finally { IsResearching = false; }
+    }
+
     /// <summary>0.47.0: the Suppliers page: the selected supplier's record as a PDF (the icon beside "Details").</summary>
     public bool CanExportSelectedRecord => IsSuppliersSheet && SelectedRow != null && (SelectedRow[ColName(0)] as string ?? "").Trim().Length > 0;
 

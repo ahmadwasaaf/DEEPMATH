@@ -293,8 +293,29 @@
                 <DockPanel Visibility="{Binding IsCategories, Converter={StaticResource InverseBoolToVis}}">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                         <TextBlock Text="{DynamicResource Common.Details}" Style="{StaticResource SectionTitle}" />
+                        <!-- 0.48.0: Claude brings the selected supplier's profile up to date (online research + its saved record) -->
+                        <Button Command="{Binding ResearchSelectedCommand}" ToolTip="{DynamicResource Claude.ResearchTip}" Cursor="Hand" Margin="8,0,0,0"
+                                VerticalAlignment="Top" Visibility="{Binding CanExportSelectedRecord, Converter={StaticResource BoolToVis}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Width="26" Height="26" CornerRadius="6" Background="Transparent">
+                                        <Border x:Name="Ic" Width="18" Height="18" CornerRadius="3" BorderBrush="#D97757" BorderThickness="1.5" Background="#22D97757">
+                                            <TextBlock Text="✳" FontSize="13" FontWeight="Bold" Foreground="#D97757" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
+                                        </Border>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BrandSoftBrush}" />
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding IsResearching}" Value="True">
+                                            <Setter TargetName="Ic" Property="Opacity" Value="0.35" />
+                                        </DataTrigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
                         <!-- 0.47.0: the selected supplier's saved record as "DEEPMATH <supplier>.pdf" on the Desktop -->
-                        <Button Command="{Binding ExportSelectedRecordCommand}" ToolTip="{DynamicResource SupplierPdf.Tip}" Cursor="Hand" Margin="8,0,0,0"
+                        <Button Command="{Binding ExportSelectedRecordCommand}" ToolTip="{DynamicResource SupplierPdf.Tip}" Cursor="Hand" Margin="4,0,0,0"
                                 VerticalAlignment="Top" Visibility="{Binding CanExportSelectedRecord, Converter={StaticResource BoolToVis}}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">

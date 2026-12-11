@@ -150,6 +150,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         Info = "";
         SetClaudeReview(null, null);
         SetClaudeExport(null);
+        _profileCts?.Cancel();
     }
 
     // ------------------------------------------------------------------ 0.37.0: Claude's review of the document
@@ -215,6 +216,73 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     /// <summary>The saved field has another value (Update replaces it).</summary>
     private bool DiffersFromSaved(BatchStudio.Core.Analysis.ResearchItem r) =>
         ResearchTarget(r.Field) is { } t && (t.Value ?? "").Trim().Length > 0 && !AlreadyThere(r);
+
+    // ------------------------------------------------------------------ 0.48.0: profile brought up to date (Suppliers page ✳)
+    private CancellationTokenSource? _profileCts;
+
+    /// <summary>
+    /// Claude searches the web from this saved supplier's record and proposes, field by field, what should change
+    /// (Update buttons in its box); the banking details are never touched. The findings can be exported (✳ arrow).
+    /// </summary>
+    public async Task RefreshProfileAsync()
+    {
+        if (!IsEdit || IsClients || _editId == null || Page is not { } page) return;
+        var claude = ClaudeReviewer.Find();
+        if (claude == null) { Info = Loc.T("Claude.NotInstalled"); return; }
+        var leads = page.SavedLeadsFor(_editId) ?? "";
+        var name = Fields.OfType<NewFieldViewModel>().FirstOrDefault(f => f.Index == NameColumn(page.Headers))?.Value ?? "";
+        var categories = ResearchTarget("category")?.Options?.Where(o => o.Trim().Length > 0).ToList();
+        _profileCts?.Cancel();
+        var cts = _profileCts = new CancellationTokenSource();
+        var id = _editId;
+        HasClaude = true;
+        ClaudeOpen = true;
+        ClaudeFindings.Clear();
+        ClaudeResearch.Clear();
+        HasResearch = false;
+        ClaudeSummary = Loc.T("Claude.Researching");
+        ClaudeLine = Loc.T("Claude.BoxTitle") + "  ·  " + Loc.T("Claude.Researching");
+        try
+        {
+            var res = await ClaudeReviewer.ProfileAsync(claude, name, leads, categories, cts.Token);
+            if (cts.IsCancellationRequested || _editId != id || !IsOpen) return;
+            if (!res.Ok)
+            {
+                ClaudeSummary = Loc.F("Claude.Failed", res.Error);
+                return;
+            }
+            SetClaudeReview(res, null);
+            if (res.Findings.Count == 0 && ClaudeResearch.Count == 0) ClaudeSummary = Loc.T("Claude.ProfileUpToDate") + "  " + res.Summary;
+            else ClaudeSummary = res.Summary;
+            SetClaudeExport(() => ProfileExport(name, res));
+        }
+        catch (OperationCanceledException) { }
+        finally { if (_profileCts == cts) _profileCts = null; }
+    }
+
+    /// <summary>"Claude &lt;supplier&gt;.txt" on the Desktop: the summary and every finding with its source (never over another file).</summary>
+    private static string ProfileExport(string name, BatchStudio.Core.Analysis.ReviewResult res)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("DEEPMATH - Claude's profile update - " + name);
+        sb.AppendLine($"Researched: {DateTime.Now:yyyy-MM-dd HH:mm}  ({res.Seconds:0.0} s)");
+        sb.AppendLine();
+        sb.AppendLine("--- Claude's summary ---");
+        sb.AppendLine(res.Summary);
+        sb.AppendLine();
+        sb.AppendLine("--- Found online and consolidated with the saved record (never banking data) ---");
+        foreach (var x in res.Research)
+            sb.AppendLine($"• {x.Field} ({x.Source.Replace('_', ' ')}{(x.Confirmed ? "" : ", unconfirmed")}): {x.Value}"
+                          + (x.Url.Length > 0 ? " - " + x.Url : "") + (x.Note.Length > 0 ? " - " + x.Note : ""));
+        if (res.Research.Count == 0) sb.AppendLine("nothing to change");
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var stem = "Claude " + name.Trim();
+        foreach (var c in Path.GetInvalidFileNameChars()) stem = stem.Replace(c, '_');
+        var path = Path.Combine(desktop, stem + ".txt");
+        for (int n = 2; File.Exists(path); n++) path = Path.Combine(desktop, $"{stem} ({n}).txt");
+        File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(true));
+        return Loc.F("BankPdf.Done", Path.GetFileName(path));
+    }
 
     /// <summary>
     /// 0.47.0: Update - Claude's value goes into the form's field (it replaces what is there; Save keeps it): the Chinese
@@ -929,6 +997,9 @@ public sealed partial class ResearchView : ObservableObject
 
     public string Label => Loc.T("Claude.Research." + _item.Field);
     public string Value => _item.Value;
+    /// <summary>0.48.0: Claude did not confirm it (one source, a source it could not open, a guess): "unconfirmed" in orange.</summary>
+    public string Unconfirmed => !_item.Confirmed && CanUpdate ? "  ·  " + Loc.T("Claude.Unconfirmed") : "";
+
     /// <summary>0.47.0: why it should change (the saved value, a conflict, the source) - Claude's note.</summary>
     public string Note => _item.Note;
     public bool HasNote => _item.Note.Trim().Length > 0 && CanUpdate;

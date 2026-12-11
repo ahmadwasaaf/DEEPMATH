@@ -103,7 +103,7 @@ public static class SupplierRecordPdf
             }
 
             dynamic ps = ws.PageSetup;
-            ps.PrintArea = $"$B$1:$B${row}";
+            ps.PrintArea = $"$B$1:$B${Math.Max(1, row - 1)}";      // ends at the last written row (no empty last page)
             try { ps.PaperSize = 9; } catch { }             // A4 (a printer without it keeps its own)
             ps.Orientation = 1;
             ps.Zoom = false;

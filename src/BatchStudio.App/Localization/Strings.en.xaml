@@ -880,6 +880,10 @@
     <sys:String x:Key="Claude.Update">Update</sys:String>
     <sys:String x:Key="Claude.Updated">Updated ✓</sys:String>
     <sys:String x:Key="Claude.UpdateTip">Put this value in the field (Save keeps it)</sys:String>
+    <sys:String x:Key="Claude.ResearchTip">Claude brings this supplier's details up to date: it searches online from the saved record and proposes each change with an Update button (banking details are never touched)</sys:String>
+    <sys:String x:Key="Claude.Researching">Claude is searching online and comparing with the saved record … (about a minute)</sys:String>
+    <sys:String x:Key="Claude.ProfileUpToDate">The saved record is up to date - nothing to change.</sys:String>
+    <sys:String x:Key="Claude.Failed">Claude could not finish: {0}</sys:String>
     <sys:String x:Key="Claude.DiffersSaved">differs from the saved value</sys:String>
     <sys:String x:Key="SupplierPdf.Tip">The saved supplier's record as a PDF on the Desktop (to send to the supplier to check)</sys:String>
     <sys:String x:Key="SupplierPdf.Exporting">Writing the supplier's PDF …</sys:String>
