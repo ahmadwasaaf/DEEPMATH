@@ -10,13 +10,12 @@ public partial class CompanyReportView : UserControl
 {
     public CompanyReportView() => InitializeComponent();
 
-    /// <summary>The list scrolls with the page (the total sits under it): the wheel goes to the outer scroll.</summary>
-    private void OnGridWheel(object sender, MouseWheelEventArgs e)
+    /// <summary>0.52.0: the wheel over the invoice list or the activities scrolls the whole report.</summary>
+    private void OnPageWheel(object sender, MouseWheelEventArgs e)
     {
-        if (e.Handled || sender is not UIElement grid) return;
+        if (e.Handled) return;
         e.Handled = true;
-        var parent = System.Windows.Media.VisualTreeHelper.GetParent(grid) as UIElement;
-        parent?.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = grid });
+        PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset - e.Delta / 3.0);
     }
 
     /// <summary>Actions list: the chosen action for that row (the list goes back to "Actions").</summary>

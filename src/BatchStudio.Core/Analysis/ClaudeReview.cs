@@ -96,7 +96,9 @@ public static class ClaudeReview
               the source in "note" (the user decides with an Update button);
             - category: only when the saved one does not fit the real products, or a more specific category of the
               list fits better.
-            - activities (when anything is new, or the saved text repeats itself): ONE consolidated paragraph that
+            - activities (when anything is new, when the saved text repeats itself, or when it breaks the activities
+              rules below - e.g. the company's name written in Arabic letters - even with no new fact; then say in
+              "note" what was rewritten): ONE consolidated paragraph that
               merges the saved Company's Activities and your findings WITHOUT LOSING ANY FACT (lossless, not a
               summary): every unique fact of both kept (local legal name, founding date, capital, registration /
               social credit code, legal status, business, products, export records, tenders and government

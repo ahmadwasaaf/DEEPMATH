@@ -190,7 +190,8 @@ public static class ReportBooks
     {
         using var wb = PackageRepair.OpenWorkbook(templatePath);
         var ws = wb.Worksheet(1);
-        const int first = 13;
+        // 0.52.0: a long Company's Activities goes on as many rows as it needs (the invoice table moves down)
+        int first = 13 + ActivitiesRows(ws, rep.Description ?? "");
         ws.Cell("B6").Value = rep.Name;
         ws.Cell("B7").Value = rep.NativeName;
         Num(ws.Cell("B4"), rep.Total, "#,##0.00");
@@ -198,15 +199,6 @@ public static class ReportBooks
         ws.Cell("E4").Value = rep.BankAccounts >= 0 ? $"{rep.BankAccounts} Bank Accounts" : "?";
         ws.Cell("F4").Value = rep.PeriodLabel;
         ws.Cell("F6").Value = rep.Category;
-        ws.Cell("B9").Value = rep.Description;
-        ws.Cell("B9").Style.Alignment.WrapText = true;
-        // 0.51.0: Arabic activities read right to left (by the text's first letter)
-        var firstLetter = (rep.Description ?? "").FirstOrDefault(char.IsLetter);
-        if (firstLetter is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\uFB50' and <= '\uFEFF')
-        {
-            ws.Cell("B9").Style.Alignment.ReadingOrder = XLAlignmentReadingOrderValues.RightToLeft;
-            ws.Cell("B9").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-        }
         int n = rep.Invoices.Count;
         int clearTo = Math.Max(first + n + 5, 150);
         ws.Range(first, 2, clearTo, 7).Clear(XLClearOptions.Contents);
@@ -231,6 +223,64 @@ public static class ReportBooks
         ws.PageSetup.FitToPages(1, 0);
         wb.SaveAs(outputPath);
         PackageRepair.StripControls(outputPath);
+    }
+
+    /// <summary>
+    /// 0.52.0: Company's Activities in the report: B9 (its merged width) holds a piece of the paragraph as tall as an Excel
+    /// row can be; the rest goes on rows inserted below it, each merged and styled like B9, so the PDF shows the whole text
+    /// as one block (right to left when it is Arabic). Returns how many rows were added.
+    /// </summary>
+    private static int ActivitiesRows(IXLWorksheet ws, string text)
+    {
+        var cell = ws.Cell("B9");
+        var merged = cell.IsMerged() ? cell.MergedRange() : ws.Range("B9:B9");
+        int c1 = merged.FirstColumn().ColumnNumber(), c2 = merged.LastColumn().ColumnNumber();
+        double widthChars = 0;
+        for (int c = c1; c <= c2; c++) widthChars += ws.Column(c).Width;
+        double size = cell.Style.Font.FontSize > 0 ? cell.Style.Font.FontSize : 11;
+        // characters per line (Arabic and Latin at this size; a little short, so a row is never too small)
+        int perLine = Math.Max(20, (int)(widthChars * 11.0 / size * 1.05));
+        double lineHeight = size * 1.45;
+        int maxLines = (int)(380 / lineHeight);                          // an Excel row is at most 409 points
+        var firstLetter = text.FirstOrDefault(char.IsLetter);
+        bool rtl = firstLetter is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\uFB50' and <= '\uFEFF';
+
+        static int Lines(string t, int per) =>
+            t.Replace("\r", "").Split('\n').Sum(l => Math.Max(1, (int)Math.Ceiling(l.Length / (double)per)));
+        // pieces cut at sentence ends, each fitting one row
+        var pieces = new List<string>();
+        var sb = new System.Text.StringBuilder();
+        foreach (var part in System.Text.RegularExpressions.Regex.Split(text.Trim(), @"(?<=[.。!?؟;؛\n])\s*"))
+        {
+            if (part.Length == 0) continue;
+            var next = sb.Length == 0 ? part : sb + " " + part;
+            if (sb.Length > 0 && Lines(next, perLine) > maxLines) { pieces.Add(sb.ToString()); sb.Clear(); sb.Append(part); }
+            else { sb.Clear(); sb.Append(next); }
+        }
+        if (sb.Length > 0 || pieces.Count == 0) pieces.Add(sb.ToString());
+
+        if (pieces.Count > 1) ws.Row(9).InsertRowsBelow(pieces.Count - 1);
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            int r = 9 + i;
+            var range = ws.Range(r, c1, r, c2);
+            if (i > 0)
+            {
+                range.Style = ws.Range(9, c1, 9, c2).Style;
+                if (c2 > c1) range.Merge();
+            }
+            var target = ws.Cell(r, c1);
+            target.Value = pieces[i];
+            target.Style.Alignment.WrapText = true;
+            target.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+            if (rtl)
+            {
+                target.Style.Alignment.ReadingOrder = XLAlignmentReadingOrderValues.RightToLeft;
+                target.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+            ws.Row(r).Height = Math.Min(409, Math.Max(18, (Lines(pieces[i], perLine) + 0.6) * lineHeight));
+        }
+        return pieces.Count - 1;
     }
 
     private static void Num(IXLCell c, decimal v, string fmt) { c.Value = (double)v; c.Style.NumberFormat.Format = fmt; }

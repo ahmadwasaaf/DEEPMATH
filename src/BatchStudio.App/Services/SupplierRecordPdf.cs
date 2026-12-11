@@ -61,33 +61,30 @@ public static class SupplierRecordPdf
     }
 
     /// <summary>
-    /// 0.51.0: a caption left alone at the foot of a page (its text starts on the next one) moves to the next page with it.
-    /// Excel's automatic page breaks are read, and a manual break is put above such a caption, until none is left alone.
+    /// 0.52.0: a section (its caption and its text) is not split between two pages: when one of Excel's page breaks falls
+    /// inside it, the whole section starts on the next page. A section longer than a page starts on a new page and goes on.
     /// </summary>
-    private static void KeepCaptionsWithText(dynamic ws, List<int> captions)
+    private static void KeepSectionsTogether(dynamic ws, List<(int Caption, int Last)> ranges)
     {
         try
         {
-            var set = new HashSet<int>(captions);
-            for (int pass = 0; pass < 12; pass++)
+            var moved = new HashSet<int>();
+            for (int pass = 0; pass < 20; pass++)
             {
-                bool moved = false;
+                int? caption = null;
                 int count = ws.HPageBreaks.Count;
-                for (int i = 1; i <= count; i++)
+                for (int i = 1; i <= count && caption == null; i++)
                 {
-                    int first = ws.HPageBreaks[i].Location.Row;          // first row of the next page
-                    int cap = first - 1;                                     // the last row of this page
-                    if (set.Contains(cap))
-                    {
-                        ws.HPageBreaks.Add(ws.Rows[cap]);                    // the caption starts the next page
-                        moved = true;
-                        break;
-                    }
+                    int first = ws.HPageBreaks[i].Location.Row;               // first row of the next page
+                    foreach (var (cap, last) in ranges)
+                        if (first > cap && first <= last && !moved.Contains(cap)) { caption = cap; break; }
                 }
-                if (!moved) break;
+                if (caption is not int c) break;
+                moved.Add(c);
+                ws.HPageBreaks.Add(ws.Rows[c]);                              // the section starts the next page
             }
         }
-        catch { }                                                          // no printer pagination: Excel's own breaks
+        catch { }                                                              // no printer pagination: Excel's own breaks
     }
 
     public static void Export(string title, string subtitle, IReadOnlyList<Section> sections, int? themeRgb, string pdfPath)
@@ -145,6 +142,7 @@ public static class SupplierRecordPdf
             row++;
 
             var captions = new List<int>();
+            var ranges = new List<(int Caption, int Last)>();
             foreach (var s in sections)
             {
                 ws.Rows[row].RowHeight = 8;                     // space before the caption
@@ -164,6 +162,7 @@ public static class SupplierRecordPdf
                     }
                     else Put(text, 10.5, false, 0);
                 }
+                ranges.Add((captions[^1], row - 1));
                 // 0.51.0: each website of the Activities as its own clickable line
                 if (s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase))
                     foreach (var site in Websites(string.Join(" ", s.Lines)))
@@ -180,6 +179,7 @@ public static class SupplierRecordPdf
                         }
                         catch { }
                     }
+                ranges[^1] = (ranges[^1].Caption, row - 1);
             }
 
             dynamic ps = ws.PageSetup;
@@ -197,7 +197,7 @@ public static class SupplierRecordPdf
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pdfPath))!);
             using (PdfPrinter.Use((object)app))
             {
-                KeepCaptionsWithText(ws, captions);
+                KeepSectionsTogether(ws, ranges);
                 ws.ExportAsFixedFormat(0, pdfPath, 0, true, false);
             }
             wb.Close(false);

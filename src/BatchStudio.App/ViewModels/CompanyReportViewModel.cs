@@ -215,8 +215,7 @@ public sealed partial class CompanyReportViewModel : ObservableObject
                 ReportBooks.FillReport(template, withDescription, tmp);
                 ExcelPdf.Export(tmp, dest);
             });
-            Shell.Open(dest);
-            return Loc.F("Hist.PdfSaved", dest);
+            return Loc.F("Hist.PdfSaved", dest);          // 0.52.0: not opened (opening is the user's click)
         }
         catch (Exception ex) { return $"{Loc.T("Status.Error")}: {ex.Message}"; }
         finally { try { File.Delete(tmp); } catch { } }

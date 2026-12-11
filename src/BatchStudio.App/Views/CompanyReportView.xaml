@@ -65,7 +65,10 @@
         </Border>
 
         <!-- activities (fold with the arrow) -->
-        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="16,10">
+        <!-- 0.52.0: one scroll for the whole report (activities, invoices, total): right-hand scrollbar and mouse wheel -->
+        <ScrollViewer x:Name="PageScroll" Grid.Row="1" Grid.RowSpan="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+        <StackPanel Margin="0,0,4,0">
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="16,10">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top">
                     <Button DockPanel.Dock="Right" Command="{Binding SaveDescriptionCommand}"
@@ -95,19 +98,18 @@
                 </DockPanel>
                 <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Padding="12,10,12,10" Margin="0,6,0,0"
                          FlowDirection="{Binding DescriptionDirection}"
-                         MinHeight="70" MaxHeight="140" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                         MinHeight="70" VerticalScrollBarVisibility="Disabled" VerticalContentAlignment="Top" PreviewMouseWheel="OnPageWheel"
                          Visibility="{Binding ActivitiesExpanded, Converter={StaticResource BoolToVis}}" />
             </DockPanel>
         </Border>
 
         <!-- invoices -->
-        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="6">
-            <!-- the invoices, then their total right under the Amount column (the list and the total scroll together) -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+        <Border Style="{StaticResource Card}" Padding="6">
+            <!-- the invoices, then their total right under the Amount column -->
             <StackPanel>
             <DataGrid x:Name="InvoiceGrid" ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="36" SelectionMode="Single"
-                      VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="OnGridWheel" PreviewMouseRightButtonDown="OnRowRightClick">
+                      VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="OnPageWheel" PreviewMouseRightButtonDown="OnRowRightClick">
                 <!-- right-click on a row: the same choices as its Actions list -->
                 <DataGrid.ContextMenu>
                     <ContextMenu>
@@ -167,8 +169,9 @@
                 </StackPanel>
             </Grid>
             </StackPanel>
-            </ScrollViewer>
         </Border>
+        </StackPanel>
+        </ScrollViewer>
 
         <!-- status line only while there is something to say: the report ends level with the list beside it -->
         <DockPanel Grid.Row="3" Margin="0,8,0,0">
