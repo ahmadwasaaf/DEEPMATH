@@ -1,3 +1,5 @@
+using System.Windows;
+using BatchStudio.App.Services;
 using System.Windows.Controls;
 using BatchStudio.App.ViewModels;
 
@@ -41,5 +43,20 @@ public partial class DashboardView : UserControl
         if (sender is not MenuItem { Tag: string action } || RankGrid.SelectedItem is not { } row || DataContext is not DashboardViewModel vm) return;
         var cmd = action == "report" ? vm.ViewReportCommand : (System.Windows.Input.ICommand)vm.ExportReportCommand;
         if (cmd.CanExecute(row)) cmd.Execute(row);
+    }
+
+    /// <summary>0.53.0: right-click › Go To Supplier / Go To Client - that page with the company selected.</summary>
+    private void OnGoToParty(object sender, RoutedEventArgs e)
+    {
+        if (RankGrid.SelectedItem is not BatchStudio.App.ViewModels.RankItem row) return;
+        var main = (System.Windows.Application.Current.MainWindow?.DataContext as BatchStudio.App.ViewModels.MainViewModel);
+        main?.GoToParty(row.Type, row.Name);
+    }
+
+    /// <summary>The menu item says Supplier or Client, after the row it was opened on.</summary>
+    private void OnGoToLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem item || RankGrid.SelectedItem is not BatchStudio.App.ViewModels.RankItem row) return;
+        item.Header = Loc.T(string.Equals(row.Type?.Trim(), "CLIENTS", StringComparison.OrdinalIgnoreCase) ? "Act.GoToClient" : "Act.GoToSupplier");
     }
 }

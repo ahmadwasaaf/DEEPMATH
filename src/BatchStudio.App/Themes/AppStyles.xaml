@@ -72,6 +72,47 @@
     </Style>
 
     <!-- the first cell of a company list (History #, Dashboard Rank, Reports ID): a click opens the supplier / client details -->
+    <!-- 0.53.0: Claude at work - a thin track with a light that runs across it (shown while Claude searches / compares) -->
+    <Style x:Key="ClaudeWorkingBar" TargetType="ContentControl">
+        <Setter Property="Height" Value="3" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border CornerRadius="1.5" Background="#33D97757" ClipToBounds="True">
+                        <Rectangle Width="180" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5">
+                            <Rectangle.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#00D97757" Offset="0" />
+                                    <GradientStop Color="#FFD97757" Offset="0.45" />
+                                    <GradientStop Color="#FFF4B183" Offset="0.6" />
+                                    <GradientStop Color="#00D97757" Offset="1" />
+                                </LinearGradientBrush>
+                            </Rectangle.Fill>
+                            <Rectangle.RenderTransform>
+                                <TranslateTransform X="-180" />
+                            </Rectangle.RenderTransform>
+                            <Rectangle.Triggers>
+                                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-180" To="1400" Duration="0:0:1.6">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <SineEase EasingMode="EaseInOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Rectangle.Triggers>
+                        </Rectangle>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="PartyLink" TargetType="TextBlock">
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Margin" Value="6,0" />

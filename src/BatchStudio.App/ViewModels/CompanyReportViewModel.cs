@@ -198,14 +198,19 @@ public sealed partial class CompanyReportViewModel : ObservableObject
         if (_report == null) return "";
         var template = ReportBooks.ReportTemplatePath(Root);
         if (!File.Exists(template)) return Loc.T("Rep.NoTemplate");
-        var name = InvoiceService.SafeName(_report.Name).Replace(' ', '_');
-        var dest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            $"Supplier_Report_{name}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf");
+        // 0.53.0: "<supplier> FULL REPORT.pdf" (spaces kept; never over another one)
+        var name = _report.Name.Trim();
+        foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, ' ');
+        name = string.Join(" ", name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var dest = Path.Combine(desktop, name + " FULL REPORT.pdf");
+        for (int k = 2; File.Exists(dest); k++) dest = Path.Combine(desktop, $"{name} FULL REPORT ({k}).pdf");
         var rep = _report;
         var withDescription = new CompanyReport
         {
             Name = rep.Name, Type = rep.Type, NativeName = rep.NativeName, Category = rep.Category,
-            Description = Description, BankAccounts = rep.BankAccounts, PeriodLabel = rep.PeriodLabel, Invoices = rep.Invoices,
+            Description = ActivitiesExpanded ? Description : "",      // 0.53.0: folded = left out of the PDF
+            BankAccounts = rep.BankAccounts, PeriodLabel = rep.PeriodLabel, Invoices = rep.Invoices,
         };
         var tmp = Path.Combine(Path.GetTempPath(), $"BS_report_{Guid.NewGuid():N}.xlsx");
         try

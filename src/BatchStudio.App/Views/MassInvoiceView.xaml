@@ -102,34 +102,7 @@
                     <DataGridTemplateColumn Header="#" Width="36" HeaderTemplate="{StaticResource CenterHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <!-- the row number opens the picked supplier / client's details -->
-                                <TextBlock Text="{Binding No}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="6,4" Background="Transparent"
-                                           ToolTip="{DynamicResource Mass.DetailsTip}">
-                                    <TextBlock.InputBindings>
-                                        <MouseBinding MouseAction="LeftClick" Command="{Binding ShowDetailsCommand}" />
-                                    </TextBlock.InputBindings>
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Opacity" Value="0.7" />
-                                            <Setter Property="Cursor" Value="Hand" />
-                                            <Style.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter Property="Opacity" Value="1" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource BrandBrush}" />
-                                                    <Setter Property="TextDecorations" Value="Underline" />
-                                                </Trigger>
-                                                <!-- no supplier / client picked: a plain number -->
-                                                <DataTrigger Binding="{Binding PartyName}" Value="">
-                                                    <Setter Property="Cursor" Value="Arrow" />
-                                                    <Setter Property="ToolTip" Value="{x:Null}" />
-                                                    <Setter Property="Opacity" Value="0.7" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                                                    <Setter Property="TextDecorations" Value="{x:Null}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Text="{Binding No}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="6,4" Opacity="0.7" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -190,6 +163,21 @@
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                         </Button>
                                     </Border>
+                                    <!-- 0.53.0: the picked supplier / client's details (the name itself is the list to pick from) -->
+                                    <Button Command="{Binding ShowDetailsCommand}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,88,0"
+                                            Padding="5,2" MinWidth="0" MinHeight="0" Background="Transparent" BorderThickness="0" Focusable="False" Cursor="Hand"
+                                            ToolTip="{DynamicResource Mass.DetailsTip}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PartyName}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE77B;" FontSize="12" Foreground="{DynamicResource BrandBrush}" />
+                                    </Button>
                                     <!-- "+": a new supplier / client for this row -->
                                     <Button Command="{Binding AddPartyCommand}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,36,0"
                                             Padding="5,2" MinWidth="0" MinHeight="0" Background="Transparent" BorderThickness="0" Focusable="False"
@@ -533,6 +521,9 @@
                                             <TextBlock Text="{Binding ShortRemarks}" Style="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
                                                        MaxHeight="30" TextTrimming="CharacterEllipsis" ToolTip="{Binding Remarks}"
                                                        Visibility="{Binding ShowShortRemarks, Converter={StaticResource BoolToVis}}" />
+                                            <!-- 0.53.0: Claude at work on this row -->
+                                            <ContentControl Style="{StaticResource ClaudeWorkingBar}" Margin="0,5,8,1"
+                                                            Visibility="{Binding Reviewing, Converter={StaticResource BoolToVis}}" />
                                             <!-- 0.37.0: Claude's review of the document -->
                                             <TextBlock Text="{Binding ReviewText}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
                                                        Visibility="{Binding HasReviewText, Converter={StaticResource BoolToVis}}">

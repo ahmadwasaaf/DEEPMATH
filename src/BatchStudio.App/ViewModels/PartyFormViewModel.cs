@@ -151,6 +151,8 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         SetClaudeReview(null, null);
         SetClaudeExport(null);
         _profileCts?.Cancel();
+        _profileCts = null;
+        IsClaudeWorking = false;
     }
 
     // ------------------------------------------------------------------ 0.37.0: Claude's review of the document
@@ -243,6 +245,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         HasResearch = false;
         ClaudeSummary = Loc.T("Claude.Researching");
         ClaudeLine = Loc.T("Claude.BoxTitle") + "  ·  " + Loc.T("Claude.Researching");
+        IsClaudeWorking = true;
         try
         {
             var res = await ClaudeReviewer.ProfileAsync(claude, name, leads, categories, cts.Token);
@@ -258,7 +261,10 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             SetClaudeExport(() => ProfileExport(name, res));
         }
         catch (OperationCanceledException) { }
-        finally { if (_profileCts == cts) _profileCts = null; }
+        finally
+        {
+            if (_profileCts == cts) { _profileCts = null; IsClaudeWorking = false; }
+        }
     }
 
     /// <summary>"Claude &lt;supplier&gt;.txt" on the Desktop: the summary and every finding with its source (never over another file).</summary>
@@ -343,7 +349,11 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     // ------------------------------------------------------------------ 0.46.0: the saved record as a PDF
     /// <summary>A saved supplier (not a client, not a new one): its record can go out as "&lt;supplier&gt; INFO.pdf".</summary>
     public bool CanExportRecord => IsOpen && IsEdit && !IsClients;
-    partial void OnIsOpenChanged(bool value) => OnPropertyChanged(nameof(CanExportRecord));
+    partial void OnIsOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanExportRecord));
+        OnPropertyChanged(nameof(ShowClaudeIcon));
+    }
     [ObservableProperty] private bool _isExportingRecord;
 
     [RelayCommand]
@@ -383,12 +393,26 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     {
         _claudeExport = export;
         HasClaudeExport = export != null;
+        OnPropertyChanged(nameof(ShowClaudeIcon));
+        OnPropertyChanged(nameof(ClaudeIconTip));
     }
 
+    /// <summary>0.53.0: ✳ in the header of every saved supplier's form: it starts Claude's profile update; once Claude's
+    /// result is in the form, it exports Claude's file.</summary>
+    public bool ShowClaudeIcon => HasClaudeExport || CanExportRecord;
+    public string ClaudeIconTip => Loc.T(HasClaudeExport ? "Claude.ExportTip" : "Claude.ResearchTip");
+
+    /// <summary>0.53.0: Claude is working on this form (the moving bar under the title).</summary>
+    [ObservableProperty] private bool _isClaudeWorking;
+
     [RelayCommand]
-    private void ExportClaude()
+    private async Task ExportClaude()
     {
-        if (_claudeExport == null) return;
+        if (_claudeExport == null)
+        {
+            if (CanExportRecord && !IsClaudeWorking) await RefreshProfileAsync();
+            return;
+        }
         try { Info = _claudeExport(); }
         catch (Exception ex) { Info = ex.Message; }
     }
@@ -626,6 +650,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         PlaceStatusField(Page?.Headers ?? []);
         IsOpen = true;
         OnPropertyChanged(nameof(CanExportRecord));
+        OnPropertyChanged(nameof(ShowClaudeIcon));
         return true;
     }
 
@@ -756,6 +781,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         PlaceStatusField(Page?.Headers ?? []);
         IsOpen = true;
         OnPropertyChanged(nameof(CanExportRecord));
+        OnPropertyChanged(nameof(ShowClaudeIcon));
         return true;
     }
 
@@ -810,6 +836,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         PlaceStatusField(Page?.Headers ?? []);
         IsOpen = true;
         OnPropertyChanged(nameof(CanExportRecord));
+        OnPropertyChanged(nameof(ShowClaudeIcon));
         return true;
     }
 

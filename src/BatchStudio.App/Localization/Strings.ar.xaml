@@ -282,6 +282,9 @@
     <sys:String x:Key="Act.Pdf">تصدير PDF</sys:String>
     <sys:String x:Key="Act.ViewReport">عرض التقرير الكامل</sys:String>
     <sys:String x:Key="Act.ExportReport">تصدير التقرير الكامل</sys:String>
+    <sys:String x:Key="Act.GoToParty">Go To Supplier</sys:String>
+    <sys:String x:Key="Act.GoToSupplier">Go To Supplier</sys:String>
+    <sys:String x:Key="Act.GoToClient">Go To Client</sys:String>
     <sys:String x:Key="Act.Location">فتح مكان الملف</sys:String>
     <sys:String x:Key="Dash.ExportPdf">تصدير PDF</sys:String>
     <sys:String x:Key="Dash.PdfSaved">تم حفظ PDF لوحة التحكم على سطح المكتب: {0}</sys:String>

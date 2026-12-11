@@ -100,7 +100,7 @@ public static class ClaudeReview
               rules below - e.g. the company's name written in Arabic letters - even with no new fact; then say in
               "note" what was rewritten): ONE consolidated paragraph that
               merges the saved Company's Activities and your findings WITHOUT LOSING ANY FACT (lossless, not a
-              summary): every unique fact of both kept (local legal name, founding date, capital, registration /
+              summary): every unique fact of both kept (founding date, capital, registration /
               social credit code, legal status, business, products, export records, tenders and government
               contracts, website, phone, e-mail); facts said twice written once; the same meaning in other words
               unified; facts that only look alike but differ kept apart; a CONFLICT between the two sources keeps
@@ -133,8 +133,9 @@ public static class ClaudeReview
                            Write it in ENGLISH / Latin letters only (pinyin for Chinese place names: "No. 1318 Huanghe
                            North Road, Tianyuan District, Zhuzhou, Hunan, China"), never in Chinese characters; the
                            address in Chinese, when useful, goes inside the activities paragraph.
-           - activities  : (any activities text) the company's name is written AS IT IS - its English name, then its
-                           local name in brackets: "شركة YIWU CITY GOLDENTIME IMPORT AND EXPORT CO LIMITED (义乌市金秋进出口有限公司) ...";
+           - activities  : (any activities text) the company's name is written AS IT IS in ENGLISH ONLY: "شركة HABIBA
+                           INTERNATIONAL TRADING LIMITED شركة خاصة ..." - no Chinese / local company name anywhere in it
+                           (it has its own field; a different one goes to native_name), former names in English only,
                            never transliterated or translated into Arabic letters; the same for brand and product names.
            - activities  : a paragraph IN ARABIC (Modern Standard Arabic) on what the company does: its products, where
                            it is, when it was founded, its registration code, its website, phone and e-mail - only

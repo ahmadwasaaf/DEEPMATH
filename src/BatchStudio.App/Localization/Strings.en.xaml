@@ -282,6 +282,9 @@
     <sys:String x:Key="Act.Pdf">Export PDF</sys:String>
     <sys:String x:Key="Act.ViewReport">View Full Report</sys:String>
     <sys:String x:Key="Act.ExportReport">Export Full Report</sys:String>
+    <sys:String x:Key="Act.GoToParty">Go To Supplier</sys:String>
+    <sys:String x:Key="Act.GoToSupplier">Go To Supplier</sys:String>
+    <sys:String x:Key="Act.GoToClient">Go To Client</sys:String>
     <sys:String x:Key="Act.Location">Open File Location</sys:String>
     <sys:String x:Key="Dash.ExportPdf">Export PDF</sys:String>
     <sys:String x:Key="Dash.PdfSaved">Dashboard PDF saved on the Desktop: {0}</sys:String>

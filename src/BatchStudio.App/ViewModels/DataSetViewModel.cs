@@ -734,7 +734,7 @@ public sealed partial class DataSetViewModel : ObservableObject
         }
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         var pdf = BankAccountPdf.FreePath(desktop, SupplierRecordPdf.FileName(name));
-        string subtitle = $"{V(0)}  ·  Supplier record  ·  {DateTime.Now:yyyy-MM-dd}";
+        string subtitle = $"{V(0)}  ·  Supplier record  ·  {DateTime.Now.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
         Status = Loc.T("SupplierPdf.Exporting");
         try
         {

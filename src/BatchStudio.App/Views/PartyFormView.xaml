@@ -151,8 +151,8 @@
                     </Button.Template>
                 </Button>
                 <!-- 0.40.0: what Claude finally approved, as "Claude <file>.txt" on the Desktop -->
-                <Button Command="{Binding ExportClaudeCommand}" ToolTip="{DynamicResource Claude.ExportTip}" Cursor="Hand" Margin="4,0,0,0"
-                        VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="{Binding HasClaudeExport, Converter={StaticResource BoolToVis}}">
+                <Button Command="{Binding ExportClaudeCommand}" ToolTip="{Binding ClaudeIconTip}" Cursor="Hand" Margin="4,0,0,0"
+                        VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="{Binding ShowClaudeIcon, Converter={StaticResource BoolToVis}}">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Width="26" Height="26" CornerRadius="6" Background="Transparent">
@@ -188,6 +188,9 @@
                     </Button.Template>
                 </Button>
             </DockPanel>
+            <!-- 0.53.0: Claude at work on this supplier -->
+            <ContentControl Style="{StaticResource ClaudeWorkingBar}" Margin="0,8,0,0"
+                            Visibility="{Binding IsClaudeWorking, Converter={StaticResource BoolToVis}}" />
             <!-- Review: a blocked document's state, the document (click opens it), the conflict in full -->
             <TextBlock Text="{Binding Subtitle}" Foreground="#EF5350" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"
                        Visibility="{Binding HasSubtitle, Converter={StaticResource BoolToVis}}" />

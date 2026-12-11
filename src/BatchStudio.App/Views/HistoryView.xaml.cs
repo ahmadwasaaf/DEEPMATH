@@ -1,3 +1,4 @@
+using BatchStudio.App.Services;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -78,5 +79,20 @@ public partial class HistoryView : UserControl
             d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
         }
         return null;
+    }
+
+    /// <summary>0.53.0: right-click › Go To Supplier / Go To Client - that page with the company selected.</summary>
+    private void OnGoToParty(object sender, RoutedEventArgs e)
+    {
+        if (HistoryGrid.SelectedItem is not HistoryRow row) return;
+        var main = (System.Windows.Application.Current.MainWindow?.DataContext as BatchStudio.App.ViewModels.MainViewModel);
+        main?.GoToParty(row.PartyType, row.Name);
+    }
+
+    /// <summary>The menu item says Supplier or Client, after the row it was opened on.</summary>
+    private void OnGoToLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem item || HistoryGrid.SelectedItem is not HistoryRow row) return;
+        item.Header = Loc.T(string.Equals(row.PartyType?.Trim(), "CLIENTS", StringComparison.OrdinalIgnoreCase) ? "Act.GoToClient" : "Act.GoToSupplier");
     }
 }

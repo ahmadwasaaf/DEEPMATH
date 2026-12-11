@@ -93,6 +93,31 @@ public sealed partial class MainViewModel : ObservableObject
         return false;
     }
 
+    /// <summary>
+    /// 0.53.0: right-click › Go To Supplier / Go To Client (Dashboard, Invoice History): that page, with the company
+    /// selected and its details shown.
+    /// </summary>
+    public bool GoToParty(string? type, string? name)
+    {
+        var t = (type ?? "").Trim().ToUpperInvariant();
+        bool[] lists = t == "CLIENTS" ? [true] : t == "SUPPLIERS" ? [false] : [false, true];
+        foreach (var clients in lists)
+        {
+            var key = clients ? "clients" : "suppliers";
+            var page = DataPages.FirstOrDefault(p => p.Session.Definition.Key == key);
+            if (page == null || string.IsNullOrWhiteSpace(name)) continue;
+            var list = clients ? InvoiceService.Clients(page.Session.Current) : InvoiceService.Suppliers(page.Session.Current);
+            var id = list.FirstOrDefault(p => string.Equals(p.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase))?.Id
+                     ?? list.FirstOrDefault(p => BatchStudio.Core.Reports.DashboardEngine.SameCompany(p.Name, name))?.Id;
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            OpenNav(clients ? "Nav.Clients" : "Nav.Suppliers");
+            page.GoToRecord(id);
+            return true;
+        }
+        Dialogs.Info(Loc.F("Party.NotFound", name ?? ""));
+        return false;
+    }
+
     public MassInvoiceViewModel Mass { get; }
     public BankAccountsViewModel Banks { get; }
 

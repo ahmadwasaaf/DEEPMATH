@@ -232,6 +232,16 @@ public static class ReportBooks
     /// </summary>
     private static int ActivitiesRows(IXLWorksheet ws, string text)
     {
+        // 0.53.0: no activities (the section was folded on the report page): its caption and text rows are hidden
+        if (text.Trim().Length == 0)
+        {
+            ws.Cell("B9").Value = "";
+            ws.Row(9).Hide();
+            var caption = ws.Row(8).CellsUsed().ToList();
+            if (caption.Count > 0 && caption.All(c => System.Text.RegularExpressions.Regex.IsMatch(c.GetString(), @"(?i)activit|نشاط|نبذة")))
+                ws.Row(8).Hide();
+            return 0;
+        }
         var cell = ws.Cell("B9");
         var merged = cell.IsMerged() ? cell.MergedRange() : ws.Range("B9:B9");
         int c1 = merged.FirstColumn().ColumnNumber(), c2 = merged.LastColumn().ColumnNumber();

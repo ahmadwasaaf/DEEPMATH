@@ -127,6 +127,8 @@
                         <ContextMenu>
                             <MenuItem Tag="report" Header="{DynamicResource Act.ViewReport}" Click="OnMenuAction" />
                             <MenuItem Tag="exportreport" Header="{DynamicResource Act.ExportReport}" Click="OnMenuAction" />
+                            <Separator />
+                            <MenuItem Tag="goto" Header="{DynamicResource Act.GoToParty}" Click="OnGoToParty" Loaded="OnGoToLoaded" />
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Resources>
@@ -143,16 +145,23 @@
                         <DataGridTemplateColumn Header="{StaticResource Col.Rank}" Width="Auto" MinWidth="64" SortMemberPath="Row.Rank">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding RankText}" Style="{StaticResource PartyLink}">
-                                    <TextBlock.InputBindings>
-                                        <MouseBinding MouseAction="LeftClick" CommandParameter="{Binding}"
-                                                      Command="{Binding DataContext.OpenPartyCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
-                                    </TextBlock.InputBindings>
-                                </TextBlock>
+                                <TextBlock Text="{Binding RankText}" VerticalAlignment="Center" Margin="6,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                        <DataGridTextColumn ElementStyle="{StaticResource Mid}" Header="{StaticResource Col.Company}" HeaderTemplate="{StaticResource CenterHeader}" Binding="{Binding Name}" Width="*" MinWidth="180" />
+                        <!-- 0.53.0: the name opens the supplier / client's details -->
+                        <DataGridTemplateColumn Header="{StaticResource Col.Company}" HeaderTemplate="{StaticResource CenterHeader}" Width="*" MinWidth="180" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource PartyLink}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left">
+                                        <TextBlock.InputBindings>
+                                            <MouseBinding MouseAction="LeftClick" CommandParameter="{Binding}"
+                                                          Command="{Binding DataContext.OpenPartyCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                                        </TextBlock.InputBindings>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="{StaticResource Col.Amount}" HeaderTemplate="{StaticResource CenterHeader}" Width="170" SortMemberPath="Amount">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
