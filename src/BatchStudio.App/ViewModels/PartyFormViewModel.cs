@@ -341,7 +341,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     }
 
     // ------------------------------------------------------------------ 0.46.0: the saved record as a PDF
-    /// <summary>A saved supplier (not a client, not a new one): its record can go out as "DEEPMATH &lt;supplier&gt;.pdf".</summary>
+    /// <summary>A saved supplier (not a client, not a new one): its record can go out as "&lt;supplier&gt; INFO.pdf".</summary>
     public bool CanExportRecord => IsOpen && IsEdit && !IsClients;
     partial void OnIsOpenChanged(bool value) => OnPropertyChanged(nameof(CanExportRecord));
     [ObservableProperty] private bool _isExportingRecord;

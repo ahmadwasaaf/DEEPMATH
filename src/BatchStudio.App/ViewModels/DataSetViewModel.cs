@@ -683,7 +683,7 @@ public sealed partial class DataSetViewModel : ObservableObject
     public Task<string?> ExportBankPdfAsync(Func<string, string> get, BankAccountViewModel account) => ExportBankAsync(get, Headers, account);
 
     /// <summary>
-    /// 0.46.0: the saved record of supplier <paramref name="id"/> as "DEEPMATH &lt;supplier&gt;.pdf" on the Desktop, in the
+    /// 0.46.0: the saved record of supplier <paramref name="id"/> as "&lt;supplier&gt; INFO.pdf" on the Desktop, in the
     /// supplier form's order (every banking paragraph, the active one marked; the theme after the template). Returns the
     /// done message, or null.
     /// </summary>

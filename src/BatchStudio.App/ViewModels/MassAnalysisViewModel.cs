@@ -590,7 +590,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     [RelayCommand]
     private void ExportClaude() => _owner.ExportClaudeFrom(this);
 
-    /// <summary>0.46.0: the row's supplier is saved: its record can go out as "DEEPMATH &lt;supplier&gt;.pdf".</summary>
+    /// <summary>0.46.0: the row's supplier is saved: its record can go out as "&lt;supplier&gt; INFO.pdf".</summary>
     public bool HasSavedRecord => Match.Supplier != null && !HasConflict;
 
     [RelayCommand]

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace BatchStudio.App.Services;
 
 /// <summary>
-/// 0.46.0: a supplier's saved record as a PDF ("DEEPMATH &lt;supplier&gt;.pdf" on the Desktop), in the supplier form's order:
+/// 0.46.0: a supplier's saved record as a PDF ("&lt;supplier&gt; INFO.pdf" on the Desktop since 0.50.0), in the supplier form's order:
 /// name, Chinese name, address, every banking paragraph (the active one marked), category, template, theme, activities.
 /// Laid out on a new, blank Excel sheet (the user's workbook is not opened) and saved with Excel's own PDF export, so
 /// Arabic and Chinese are shaped and the text can be copied. One row per line of text, so a long paragraph never hits
@@ -16,7 +16,7 @@ public static class SupplierRecordPdf
 
     public static string FileName(string supplier)
     {
-        var name = "DEEPMATH " + supplier.Trim();
+        var name = supplier.Trim() + " INFO";                // 0.50.0: "<supplier> INFO.pdf"
         foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, ' ');
         return string.Join(" ", name.Split(' ', StringSplitOptions.RemoveEmptyEntries)) + ".pdf";
     }
@@ -75,8 +75,7 @@ public static class SupplierRecordPdf
                 row++;
             }
 
-            Put("DEEPMATH", 18, true, brand, false, 28);
-            Put(title, 14, true, 0, true);
+            Put(title, 18, true, brand, true);                // 0.50.0: the supplier's name in its theme colour, no "DEEPMATH"
             Put(subtitle, 9, false, grey, false, 16);
             dynamic line = ws.Cells[row - 1, 2].Borders[9];   // bottom edge under the header
             line.LineStyle = 1;
@@ -88,7 +87,7 @@ public static class SupplierRecordPdf
             {
                 ws.Rows[row].RowHeight = 8;                     // space before the caption
                 row++;
-                Put(s.Label, 9, true, s.Highlight ? brand : grey, false, 15);
+                Put(s.Label, s.Highlight ? 10 : 9, true, brand, false, 15);   // 0.50.0: every caption in the theme colour
                 IReadOnlyList<string> lines = s.Lines.Count == 0 ? new[] { "-" } : s.Lines;
                 foreach (var l in lines)
                 {

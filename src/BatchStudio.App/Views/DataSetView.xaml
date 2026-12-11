@@ -314,7 +314,7 @@
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
-                        <!-- 0.47.0: the selected supplier's saved record as "DEEPMATH <supplier>.pdf" on the Desktop -->
+                        <!-- 0.47.0: the selected supplier's saved record as "<supplier> INFO.pdf" on the Desktop -->
                         <Button Command="{Binding ExportSelectedRecordCommand}" ToolTip="{DynamicResource SupplierPdf.Tip}" Cursor="Hand" Margin="4,0,0,0"
                                 VerticalAlignment="Top" Visibility="{Binding CanExportSelectedRecord, Converter={StaticResource BoolToVis}}">
                             <Button.Template>
