@@ -210,6 +210,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         if (found.Length == 0) return true;
         if (r.Field == "address") saved = saved.Replace("COMPANYADDRESS", "");
         if (r.Field == "category") return saved == found || saved.StartsWith(K(r.Value.Split('|')[0]));
+        if (r.Field == "status") return saved == K(BatchStudio.Core.Analysis.RegistrationStatus.Normalize(r.Value) ?? r.Value);
         return r.Field is "activities" or "contact" ? saved.Contains(found) : saved == found;
     }
 
@@ -313,6 +314,9 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
             case "contact":
                 if (now.Contains(r.Value, StringComparison.OrdinalIgnoreCase)) return "";
                 target.Value = now.Length == 0 ? r.Value : now + "\n" + r.Value;
+                break;
+            case "status":
+                target.Value = BatchStudio.Core.Analysis.RegistrationStatus.Normalize(r.Value) ?? r.Value.Trim();
                 break;
             default:
                 target.Value = r.Value.Trim();
@@ -648,7 +652,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
     /// <summary>The supplier's registration status (active / deregistered ...), kept with its record. Shown right after
     /// the name; its column is added at the END of the Suppliers sheet the first time it gets a value (VBA reads the
     /// other columns by their place).</summary>
-    public const string StatusHeader = "Registration Status";
+    public const string StatusHeader = BatchStudio.Core.Analysis.RegistrationStatus.Header;
     public static bool IsStatusHeader(string h) => string.Equals(h?.Trim(), StatusHeader, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Suppliers: the status field right after the name (a new field, with no column yet, when the sheet has none).</summary>
@@ -657,7 +661,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         if (IsClients) return;
         var all = Fields.ToList();
         var status = all.OfType<NewFieldViewModel>().FirstOrDefault(f => IsStatusHeader(f.Caption))
-                     ?? new NewFieldViewModel { Caption = StatusHeader, Value = "", Index = -1 };
+                     ?? new NewFieldViewModel { Caption = StatusHeader, Value = "", Index = -1, Options = BatchStudio.Core.Analysis.RegistrationStatus.Values };
         Fields.Remove(status);
         int nameCol = NameColumn(headers);
         int at = Fields.ToList().FindIndex(f => f is NewFieldViewModel n && n.Index == nameCol);
@@ -996,15 +1000,19 @@ public sealed partial class ResearchView : ObservableObject
     public bool Differs { get; }
 
     public string Label => Loc.T("Claude.Research." + _item.Field);
-    public string Value => _item.Value;
+    /// <summary>0.49.0: a status shows as the list's value ("Active"), with the registry's own words beside it.</summary>
+    public string Value => _item.Field == "status" && BatchStudio.Core.Analysis.RegistrationStatus.Normalize(_item.Value) is { } st
+        ? (string.Equals(st, _item.Value.Trim(), StringComparison.OrdinalIgnoreCase) ? st : $"{st}  ({_item.Value.Trim()})")
+        : _item.Value;
     /// <summary>0.48.0: Claude did not confirm it (one source, a source it could not open, a guess): "unconfirmed" in orange.</summary>
-    public string Unconfirmed => !_item.Confirmed && CanUpdate ? "  ·  " + Loc.T("Claude.Unconfirmed") : "";
+    public string Unconfirmed => !_item.Confirmed && !(_item.Field == "status" && BatchStudio.Core.Analysis.RegistrationStatus.Normalize(_item.Value) == "Not found online")
+        ? "  ·  " + Loc.T("Claude.Unconfirmed") : "";
 
     /// <summary>0.47.0: why it should change (the saved value, a conflict, the source) - Claude's note.</summary>
     public string Note => _item.Note;
     public bool HasNote => _item.Note.Trim().Length > 0 && CanUpdate;
-    /// <summary>"not found" is information, nothing to write.</summary>
-    public bool CanUpdate => !(_item.Field == "status" && System.Text.RegularExpressions.Regex.IsMatch(_item.Value, @"(?i)^\s*not\s*found\s*$"));
+    /// <summary>0.49.0: every proposal can be written - "not found" too (it becomes "Not found online").</summary>
+    public bool CanUpdate => true;
     public System.Windows.FlowDirection Direction =>
         _item.Value.Count(c => c is >= '\u0600' and <= '\u06FF') * 2 > _item.Value.Count(char.IsLetter)
             ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;

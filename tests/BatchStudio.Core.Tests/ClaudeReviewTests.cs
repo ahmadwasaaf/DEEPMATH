@@ -218,4 +218,17 @@ public class ClaudeReviewTests
         var only = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":[{\"field\":\"address\",\"value\":\"黄河北路\",\"source\":\"online\"}]}");
         Assert.Empty(only.Research);
     }
+
+    [Fact]
+    public void Registration_status_is_one_of_the_list()
+    {
+        Assert.Equal("Active", RegistrationStatus.Normalize("active (开业 / 存续)"));
+        Assert.Equal("Active", RegistrationStatus.Normalize("存续"));
+        Assert.Equal("Not found online", RegistrationStatus.Normalize("not found"));
+        Assert.Equal("Deregistered", RegistrationStatus.Normalize("注销"));
+        Assert.Equal("Revoked", RegistrationStatus.Normalize("吊销，未注销"));
+        Assert.Equal("Lapsed", RegistrationStatus.Normalize("LAPSED"));
+        Assert.Equal("Lapsed", RegistrationStatus.Normalize("inactive"));
+        Assert.Null(RegistrationStatus.Normalize(""));
+    }
 }

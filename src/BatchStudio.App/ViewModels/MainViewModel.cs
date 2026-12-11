@@ -385,7 +385,8 @@ public sealed partial class MainViewModel : ObservableObject
         var c = caption.Trim();
         return c.Contains("TEMPLATE", StringComparison.OrdinalIgnoreCase) ||
                (c.Contains("Category", StringComparison.OrdinalIgnoreCase) && dataSet != "categories") ||
-               string.Equals(c, "Status", StringComparison.OrdinalIgnoreCase);
+               string.Equals(c, "Status", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(c, BatchStudio.Core.Analysis.RegistrationStatus.Header, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Sheet names an invoice file can carry (template names + their sheets), for invoice-only PDF export.</summary>
@@ -421,6 +422,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (string.Equals(c, "Status", StringComparison.OrdinalIgnoreCase))
             return new[] { "Active", "Inactive" }.Concat(existing).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (string.Equals(c, BatchStudio.Core.Analysis.RegistrationStatus.Header, StringComparison.OrdinalIgnoreCase))   // 0.49.0
+            return BatchStudio.Core.Analysis.RegistrationStatus.Values.Concat(existing).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return null;
     }
 

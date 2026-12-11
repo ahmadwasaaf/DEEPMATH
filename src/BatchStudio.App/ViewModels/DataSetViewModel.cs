@@ -117,6 +117,14 @@ public sealed partial class DataSetViewModel : ObservableObject
             IsDirty = false;
             Status = Loc.T("Status.Synced");
             RenumberIds();
+            // 0.49.0: Suppliers keep a Registration Status - its column is added once, at the END of the sheet (the
+            // workbook's macros read the other columns by their place), and written now
+            if (Session.Definition.Key == "suppliers" && Table != null
+                && !Table.Columns.Cast<DataColumn>().Any(c => PartyFormViewModel.IsStatusHeader(c.Caption)))
+            {
+                EnsureColumn(PartyFormViewModel.StatusHeader);
+                Save();
+            }
         }
         catch (Exception ex)
         {
@@ -502,6 +510,12 @@ public sealed partial class DataSetViewModel : ObservableObject
             }
         }
         if (suppliers && theme == null) Fields.Add(theme = ThemeFieldFor(value));
+        // 0.49.0: the Registration Status right under the name (its column is at the end of the sheet)
+        if (suppliers && nameField != null && Fields.OfType<FieldEditViewModel>().FirstOrDefault(f => PartyFormViewModel.IsStatusHeader(f.Caption)) is { } status)
+        {
+            Fields.Remove(status);
+            Fields.Insert(Fields.IndexOf(nameField) + 1, status);
+        }
         if (theme != null)
         {
             // a new record: the theme follows the name as it is typed (a colour picked before is saved with it);
