@@ -217,8 +217,9 @@ public sealed partial class CompanyReportViewModel : ObservableObject
         {
             await Task.Run(() =>
             {
-                ReportBooks.FillReport(template, withDescription, tmp);
-                ExcelPdf.Export(tmp, dest);
+                int extra = ReportBooks.FillReport(template, withDescription, tmp);
+                // 0.54.0: Excel measures each activities row (merged cells) so the whole text shows
+                ExcelPdf.Export(tmp, dest, prepare: ws => ExcelPdf.FitMergedRows(ws, 9, 9 + extra));
             });
             return Loc.F("Hist.PdfSaved", dest);          // 0.52.0: not opened (opening is the user's click)
         }

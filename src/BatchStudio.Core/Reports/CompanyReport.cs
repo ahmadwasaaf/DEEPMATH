@@ -186,12 +186,14 @@ public static class ReportBooks
     }
 
     /// <summary>Fills a copy of the Supplier Report template (same cells as SupplierReportEngine.LoadCompany).</summary>
-    public static void FillReport(string templatePath, CompanyReport rep, string outputPath)
+    /// <returns>0.54.0: the rows added under B9 for a long Company's Activities (Excel fits their heights when it exports).</returns>
+    public static int FillReport(string templatePath, CompanyReport rep, string outputPath)
     {
         using var wb = PackageRepair.OpenWorkbook(templatePath);
         var ws = wb.Worksheet(1);
         // 0.52.0: a long Company's Activities goes on as many rows as it needs (the invoice table moves down)
-        int first = 13 + ActivitiesRows(ws, rep.Description ?? "");
+        int added = ActivitiesRows(ws, rep.Description ?? "");
+        int first = 13 + added;
         ws.Cell("B6").Value = rep.Name;
         ws.Cell("B7").Value = rep.NativeName;
         Num(ws.Cell("B4"), rep.Total, "#,##0.00");
@@ -223,6 +225,7 @@ public static class ReportBooks
         ws.PageSetup.FitToPages(1, 0);
         wb.SaveAs(outputPath);
         PackageRepair.StripControls(outputPath);
+        return added;
     }
 
     /// <summary>
@@ -249,8 +252,9 @@ public static class ReportBooks
         for (int c = c1; c <= c2; c++) widthChars += ws.Column(c).Width;
         double size = cell.Style.Font.FontSize > 0 ? cell.Style.Font.FontSize : 11;
         // characters per line (Arabic and Latin at this size; a little short, so a row is never too small)
-        int perLine = Math.Max(20, (int)(widthChars * 11.0 / size * 1.05));
-        double lineHeight = size * 1.45;
+        // 0.54.0: a cautious guess (Excel sets the real heights at export): pieces short enough for one row each
+        int perLine = Math.Max(20, (int)(widthChars * 0.85 * 11.0 / size));
+        double lineHeight = size * 1.9;
         int maxLines = (int)(380 / lineHeight);                          // an Excel row is at most 409 points
         var firstLetter = text.FirstOrDefault(char.IsLetter);
         bool rtl = firstLetter is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\uFB50' and <= '\uFEFF';
