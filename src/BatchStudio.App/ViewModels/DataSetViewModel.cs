@@ -64,8 +64,12 @@ public sealed partial class FieldEditViewModel : ObservableObject
             _row[_column] = value;
             _row.EndEdit();
             OnPropertyChanged();
+            OnPropertyChanged(nameof(Direction));
         }
     }
+
+    /// <summary>0.51.0: Arabic text (Company's Activities) reads right to left - by its first letter.</summary>
+    public System.Windows.FlowDirection Direction => TextDirection.Of(Value);
 }
 
 /// <summary>Suppliers / Clients / Items / Categories page: grid + details, synced with the Excel file.</summary>

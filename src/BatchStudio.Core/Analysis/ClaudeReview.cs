@@ -131,6 +131,9 @@ public static class ClaudeReview
                            Write it in ENGLISH / Latin letters only (pinyin for Chinese place names: "No. 1318 Huanghe
                            North Road, Tianyuan District, Zhuzhou, Hunan, China"), never in Chinese characters; the
                            address in Chinese, when useful, goes inside the activities paragraph.
+           - activities  : (any activities text) the company's name is written AS IT IS - its English name, then its
+                           local name in brackets: "شركة YIWU CITY GOLDENTIME IMPORT AND EXPORT CO LIMITED (义乌市金秋进出口有限公司) ...";
+                           never transliterated or translated into Arabic letters; the same for brand and product names.
            - activities  : a paragraph IN ARABIC (Modern Standard Arabic) on what the company does: its products, where
                            it is, when it was founded, its registration code, its website, phone and e-mail - only
                            facts you found (a saved supplier: the consolidated paragraph of 8a). When no activity is

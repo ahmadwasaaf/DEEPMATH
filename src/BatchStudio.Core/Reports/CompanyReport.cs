@@ -200,6 +200,13 @@ public static class ReportBooks
         ws.Cell("F6").Value = rep.Category;
         ws.Cell("B9").Value = rep.Description;
         ws.Cell("B9").Style.Alignment.WrapText = true;
+        // 0.51.0: Arabic activities read right to left (by the text's first letter)
+        var firstLetter = (rep.Description ?? "").FirstOrDefault(char.IsLetter);
+        if (firstLetter is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\uFB50' and <= '\uFEFF')
+        {
+            ws.Cell("B9").Style.Alignment.ReadingOrder = XLAlignmentReadingOrderValues.RightToLeft;
+            ws.Cell("B9").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+        }
         int n = rep.Invoices.Count;
         int clearTo = Math.Max(first + n + 5, 150);
         ws.Range(first, 2, clearTo, 7).Clear(XLClearOptions.Contents);

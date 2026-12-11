@@ -125,7 +125,14 @@ public sealed partial class CompanyReportViewModel : ObservableObject
     }
     partial void OnFromChanged(DateTime? value) { if (IsCustom && _report != null) Load(); }
     partial void OnToChanged(DateTime? value) { if (IsCustom && _report != null) Load(); }
-    partial void OnDescriptionChanged(string value) { if (!_loading) DescriptionDirty = true; }
+    partial void OnDescriptionChanged(string value)
+    {
+        if (!_loading) DescriptionDirty = true;
+        OnPropertyChanged(nameof(DescriptionDirection));
+    }
+
+    /// <summary>0.51.0: Arabic activities read right to left.</summary>
+    public System.Windows.FlowDirection DescriptionDirection => TextDirection.Of(Description);
 
     [RelayCommand]
     private void Back() => _main.CurrentPage = _returnPage ?? _main.Dashboard;

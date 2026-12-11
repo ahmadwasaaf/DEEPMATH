@@ -70,8 +70,7 @@ public sealed partial class NewFieldViewModel : ObservableObject
     partial void OnBadgeChanged(string value) => OnPropertyChanged(nameof(HasBadge));
 
     /// <summary>0.41.0: Arabic text reads right to left (the activity summary).</summary>
-    public System.Windows.FlowDirection Direction => System.Text.RegularExpressions.Regex.Match(Value ?? "", @"[A-Za-z\u0600-\u06FF]") is { Success: true } m
-        && m.Value[0] >= '\u0600' ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+    public System.Windows.FlowDirection Direction => TextDirection.Of(Value);
     partial void OnValueChanged(string value) => OnPropertyChanged(nameof(Direction));
 }
 

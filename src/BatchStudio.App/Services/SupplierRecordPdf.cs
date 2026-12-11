@@ -29,6 +29,67 @@ public static class SupplierRecordPdf
     private static bool IsArabic(string s) => s.FirstOrDefault(char.IsLetter) is var c && c != default && IsArabicChar(c);
     private static bool HasChinese(string s) => s.Any(c => c is >= '\u3400' and <= '\u9FFF');
 
+    /// <summary>0.51.0: a paragraph cut at sentence ends into pieces of about <paramref name="max"/> characters.</summary>
+    private static IEnumerable<string> Chunks(string text, int max)
+    {
+        if (text.Length <= max) { yield return text; yield break; }
+        var parts = System.Text.RegularExpressions.Regex.Split(text, @"(?<=[.。!?؟،;؛])\s+");
+        var sb = new System.Text.StringBuilder();
+        foreach (var p in parts)
+        {
+            if (sb.Length > 0 && sb.Length + p.Length + 1 > max) { yield return sb.ToString(); sb.Clear(); }
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(p);
+        }
+        if (sb.Length > 0) yield return sb.ToString();
+    }
+
+    /// <summary>0.51.0: the websites written in a text (cn-advanced.cn, www.x.com, https://…), e-mail addresses left out.</summary>
+    public static IReadOnlyList<string> Websites(string text)
+    {
+        var found = new List<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? "",
+                     @"(?<![@\w.-])(?:https?://)?(?:[A-Za-z0-9-]+\.)+(?:com\.cn|com\.hk|co\.in|com|cn|net|org|hk|in|co|io|biz|info|tw|sg|ae|uk|de)\b(?:/[^\s،,)\]]*)?",
+                     System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            var v = m.Value.TrimEnd('.', '/');
+            if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d+(\.\d+)+$")) continue;
+            if (!found.Any(f => string.Equals(f.Replace("https://", "").Replace("http://", ""), v.Replace("https://", "").Replace("http://", ""), StringComparison.OrdinalIgnoreCase)))
+                found.Add(v);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// 0.51.0: a caption left alone at the foot of a page (its text starts on the next one) moves to the next page with it.
+    /// Excel's automatic page breaks are read, and a manual break is put above such a caption, until none is left alone.
+    /// </summary>
+    private static void KeepCaptionsWithText(dynamic ws, List<int> captions)
+    {
+        try
+        {
+            var set = new HashSet<int>(captions);
+            for (int pass = 0; pass < 12; pass++)
+            {
+                bool moved = false;
+                int count = ws.HPageBreaks.Count;
+                for (int i = 1; i <= count; i++)
+                {
+                    int first = ws.HPageBreaks[i].Location.Row;          // first row of the next page
+                    int cap = first - 1;                                     // the last row of this page
+                    if (set.Contains(cap))
+                    {
+                        ws.HPageBreaks.Add(ws.Rows[cap]);                    // the caption starts the next page
+                        moved = true;
+                        break;
+                    }
+                }
+                if (!moved) break;
+            }
+        }
+        catch { }                                                          // no printer pagination: Excel's own breaks
+    }
+
     public static void Export(string title, string subtitle, IReadOnlyList<Section> sections, int? themeRgb, string pdfPath)
     {
         var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new InvalidOperationException(Loc.T("Excel.Missing"));
@@ -83,12 +144,16 @@ public static class SupplierRecordPdf
             line.Color = brand;
             row++;
 
+            var captions = new List<int>();
             foreach (var s in sections)
             {
                 ws.Rows[row].RowHeight = 8;                     // space before the caption
                 row++;
+                captions.Add(row);
                 Put(s.Label, s.Highlight ? 10 : 9, true, brand, false, 15);   // 0.50.0: every caption in the theme colour
                 IReadOnlyList<string> lines = s.Lines.Count == 0 ? new[] { "-" } : s.Lines;
+                // 0.51.0: a long paragraph in rows of a sentence or two, so a page can break inside it
+                if (s.Swatch == null) lines = lines.SelectMany(l => Chunks(l, 280)).ToList();
                 foreach (var l in lines)
                 {
                     var text = l.Length == 0 ? " " : l;
@@ -99,6 +164,22 @@ public static class SupplierRecordPdf
                     }
                     else Put(text, 10.5, false, 0);
                 }
+                // 0.51.0: each website of the Activities as its own clickable line
+                if (s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase))
+                    foreach (var site in Websites(string.Join(" ", s.Lines)))
+                    {
+                        Put("Website: " + site, 10.5, false, brand, false, 17);
+                        try
+                        {
+                            dynamic c = ws.Cells[row - 1, 2];
+                            ws.Hyperlinks.Add(c, site.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? site : "http://" + site,
+                                Type.Missing, site, "Website: " + site);
+                            c.Font.Color = brand;
+                            c.Font.Size = 10.5;
+                            c.Font.Name = "Segoe UI";
+                        }
+                        catch { }
+                    }
             }
 
             dynamic ps = ws.PageSetup;
@@ -115,7 +196,10 @@ public static class SupplierRecordPdf
             ps.CenterFooter = "&8&P / &N";
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pdfPath))!);
             using (PdfPrinter.Use((object)app))
+            {
+                KeepCaptionsWithText(ws, captions);
                 ws.ExportAsFixedFormat(0, pdfPath, 0, true, false);
+            }
             wb.Close(false);
             wb = null;
         }

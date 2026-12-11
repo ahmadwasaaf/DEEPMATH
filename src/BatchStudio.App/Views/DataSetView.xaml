@@ -339,7 +339,7 @@
                                     <StackPanel Margin="0,0,6,12">
                                         <TextBlock Text="{Binding Caption}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,4" />
                                         <TextBox Text="{Binding Value, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" Padding="11,9,11,9" VerticalContentAlignment="Top"
-                                                 AcceptsReturn="{Binding IsLong}" MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                                                 AcceptsReturn="{Binding IsLong}" MaxHeight="260" VerticalScrollBarVisibility="Auto" FlowDirection="{Binding Direction}"
                                                  Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
                                         <ComboBox ItemsSource="{Binding Options}" Text="{Binding Value, UpdateSourceTrigger=Explicit}" svc:ComboSearch.IsEnabled="True" HorizontalAlignment="Stretch" MinHeight="38" VerticalContentAlignment="Center"
                                                   Visibility="{Binding IsChoice, Converter={StaticResource BoolToVis}}" />

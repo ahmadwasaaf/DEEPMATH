@@ -94,6 +94,7 @@
                     </Button>
                 </DockPanel>
                 <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" Padding="12,10,12,10" Margin="0,6,0,0"
+                         FlowDirection="{Binding DescriptionDirection}"
                          MinHeight="70" MaxHeight="140" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                          Visibility="{Binding ActivitiesExpanded, Converter={StaticResource BoolToVis}}" />
             </DockPanel>

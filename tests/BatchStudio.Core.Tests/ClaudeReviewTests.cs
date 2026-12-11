@@ -194,6 +194,7 @@ public class ClaudeReviewTests
         var p = ClaudeReview.ResearchPrompt("document.png", null, "Chinese Name: 示范贸易有限责任公司");
         Assert.Contains("ALREADY SAVED", p);
         Assert.Contains("WITHOUT LOSING ANY FACT", p);
+        Assert.Contains("never transliterated", p);
         Assert.DoesNotContain("contact|", ClaudeReview.ResearchPrompt("document.png"));
         Assert.Contains("示范贸易有限责任公司", p);
         Assert.DoesNotContain("ALREADY SAVED", ClaudeReview.ResearchPrompt("document.png"));
