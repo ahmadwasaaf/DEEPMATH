@@ -68,7 +68,9 @@ public class ClaudeReviewTests
             + "{\"field\":\"address\",\"value\":\"22 Demo Street, Kowloon\",\"source\":\"online\",\"url\":\"https://example.com/about\"},"
             + "{\"field\":\"bank_details.SWIFT\",\"value\":\"DEMOHKHH\",\"source\":\"online\"}]}");
         Assert.True(r.Ok);
-        Assert.Equal(2, r.Research.Count);                       // a banking "finding" from the web is dropped
+        Assert.Equal(3, r.Research.Count);                       // a banking "finding" from the web is dropped
+        Assert.Equal("unknown", r.Research[2].Value);            // 0.54.0: no status given -> "unknown"
+        Assert.Equal("status", r.Research[2].Field);
         Assert.True(r.Research[0].IsSuggestion);
         Assert.Equal("https://example.com/about", r.Research[1].Url);
         Assert.Contains("native_name", ClaudeReview.ResearchPrompt("document.pdf"));

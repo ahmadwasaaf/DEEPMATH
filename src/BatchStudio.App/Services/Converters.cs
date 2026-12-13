@@ -41,3 +41,12 @@ public sealed class AllTrueToVisibilityConverter : IMultiValueConverter
         values.All(v => v is true) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => [];
 }
+
+/// <summary>0.54.0: Mass Invoice's name link shows while the list is not being typed in or open, and a name is picked.</summary>
+public sealed class PartyLinkVisibleConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
+        values.Length >= 3 && values[0] is false && values[1] is false && values[2] is string s && s.Trim().Length > 0
+            ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}

@@ -113,9 +113,23 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <Grid>
-                                    <ComboBox ItemsSource="{Binding PartyOptions}" Text="{Binding PartyName, UpdateSourceTrigger=Explicit}" svc:ComboSearch.IsEnabled="True" FlowDirection="LeftToRight"
+                                    <ComboBox x:Name="PartyCombo" ItemsSource="{Binding PartyOptions}" Text="{Binding PartyName, UpdateSourceTrigger=Explicit}" svc:ComboSearch.IsEnabled="True" FlowDirection="LeftToRight"
                                           HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="2,2" MaxDropDownHeight="320" Loaded="OnPartyComboLoaded"
                                           IsEnabled="{Binding DataContext.IsBusy, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource InverseBool}}">
+                                        <!-- 0.54.0: while not typing, the name is drawn by the link on top (the combo's own text hidden) -->
+                                        <ComboBox.Style>
+                                            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                                <Style.Triggers>
+                                                    <MultiTrigger>
+                                                        <MultiTrigger.Conditions>
+                                                            <Condition Property="IsKeyboardFocusWithin" Value="False" />
+                                                            <Condition Property="IsDropDownOpen" Value="False" />
+                                                        </MultiTrigger.Conditions>
+                                                        <Setter Property="Foreground" Value="Transparent" />
+                                                    </MultiTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ComboBox.Style>
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
                                                 <DockPanel HorizontalAlignment="Left">
@@ -163,21 +177,21 @@
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                         </Button>
                                     </Border>
-                                    <!-- 0.53.0: the picked supplier / client's details (the name itself is the list to pick from) -->
-                                    <Button Command="{Binding ShowDetailsCommand}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,88,0"
-                                            Padding="5,2" MinWidth="0" MinHeight="0" Background="Transparent" BorderThickness="0" Focusable="False" Cursor="Hand"
-                                            ToolTip="{DynamicResource Mass.DetailsTip}">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding PartyName}" Value="">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE77B;" FontSize="12" Foreground="{DynamicResource BrandBrush}" />
-                                    </Button>
+                                    <!-- 0.54.0: the name itself opens the supplier / client's details (as in Invoice History);
+                                         a click beside the name still types into the list -->
+                                    <TextBlock Text="{Binding PartyName}" Style="{StaticResource PartyLink}" HorizontalAlignment="Left" Margin="14,0,96,0"
+                                               TextTrimming="CharacterEllipsis">
+                                        <TextBlock.InputBindings>
+                                            <MouseBinding Gesture="LeftClick" Command="{Binding ShowDetailsCommand}" />
+                                        </TextBlock.InputBindings>
+                                        <TextBlock.Visibility>
+                                            <MultiBinding Converter="{StaticResource PartyLinkVisible}">
+                                                <Binding ElementName="PartyCombo" Path="IsKeyboardFocusWithin" />
+                                                <Binding ElementName="PartyCombo" Path="IsDropDownOpen" />
+                                                <Binding Path="PartyName" />
+                                            </MultiBinding>
+                                        </TextBlock.Visibility>
+                                    </TextBlock>
                                     <!-- "+": a new supplier / client for this row -->
                                     <Button Command="{Binding AddPartyCommand}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,36,0"
                                             Padding="5,2" MinWidth="0" MinHeight="0" Background="Transparent" BorderThickness="0" Focusable="False"

@@ -146,8 +146,9 @@ public static class ClaudeReview
            - status      : its registration status as the registry (or a directory) gives it: active, or the word it
                            uses when it is not (deregistered, revoked, cancelled, dissolved, lapsed, struck off), with
                            the source; when sources disagree, give the one that is not active and say the other in "note".
-                           Leave it out when no source gives a status. When NO registry or directory record of this
-                           company is found at all, give "not found" as its value.
+                           ALWAYS give a status: when the company is found (its own site, a directory, trade records)
+                           but no source gives its registration status, give "unknown"; when NO registry or directory
+                           record of this company is found at all, give "not found".
            - category    : from the products it really makes or sells (its store pages, trade records), not from
                            the words of its name: the MOST SPECIFIC category of the list below that fits, copied
                            exactly (salon / barber chairs: the salon equipment one, not furniture). When the products
@@ -185,7 +186,8 @@ public static class ClaudeReview
         6d. Copy a value without the field's description around it (e.g. a trailing "...支行地址" = "address of the
             branch", "(美元)" after USD): the currency as its code (USD).
         6f. The engine keeps the account type (Business Account ...) and the payment methods accepted (SWIFT, CHATS,
-            FPS ...) in "bank_info", not in bank_details: report them only when bank_info misses or misreads them.
+            FPS ...) in "bank_info", not in bank_details: report them only when BOTH bank_info and bank_details miss
+            or misread them. An account type written in either one is present, never "missing".
         6e. A SWIFT/BIC is 8 or 11 characters. If the document itself writes an invalid one (10 characters ...), report
             it with kind "wrong", the document's text, and note "invalid in the document" - do not ask the engine to
             copy it.
@@ -265,6 +267,9 @@ public static class ClaudeReview
                     }
                     research.Add(new ResearchItem(field, value, src, S("url")) { Note = S("note"), Confirmed = conf && src != "suggested_translation" });
                 }
+            // 0.54.0: research always ends with a status ("unknown" when the company was found but no source gave one)
+            if (research.Count > 0 && !research.Any(r => r.Field == "status"))
+                research.Add(new ResearchItem("status", "unknown", "online", "") { Note = "No source gave a registration status." });
             var translations = new List<(string Label, string Text)>();
             if (o["translations"] is JsonArray ta)
                 foreach (var f in ta.OfType<JsonObject>())
