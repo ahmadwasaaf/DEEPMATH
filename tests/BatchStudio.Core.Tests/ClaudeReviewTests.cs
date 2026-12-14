@@ -109,6 +109,21 @@ public class ClaudeReviewTests
     }
 
     [Fact]
+    public void Junk_with_the_documents_value_replaces_the_line()
+    {
+        var r = new AnalysisResult
+        {
+            CompanyName = "DEMO LAMP CO., LTD",
+            Bank = "Beneficiary Name: DEMO LAMP CO., LTD\nAccount Number: 1234500000\nBeneficiary Bank Address: NO. 1 SAMPLE ROAD, DEMO CITY, 315000 422 aM\nSWIFT/BIC: DEMOCN2NXXX",
+        };
+        var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["
+            + "{\"field\":\"bank_details.Beneficiary Bank Address\",\"engine\":\"NO. 1 SAMPLE ROAD, DEMO CITY, 315000 422 aM\",\"document\":\"NO. 1 SAMPLE ROAD, DEMO CITY, 315000\",\"kind\":\"junk\",\"confidence\":\"high\"}]}");
+        var f = ClaudeFinal.From(r, rv);
+        Assert.Contains("Beneficiary Bank Address: NO. 1 SAMPLE ROAD, DEMO CITY, 315000", f.Bank);
+        Assert.DoesNotContain("422 aM", f.Bank);
+    }
+
+    [Fact]
     public void Only_routing_differences_hold_the_row()
     {
         var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["

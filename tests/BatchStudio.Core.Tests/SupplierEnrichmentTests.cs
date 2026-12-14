@@ -16,7 +16,18 @@ public class SupplierEnrichmentTests
                 + "Correspondent Bank: SAMPLE BANK N.A, NEWYORK\nIntermediary Bank SWIFT/BIC: SMPLUS33XXX\nCurrency: USD\n"
                 + "Payment Notes: Please include the invoice number.";
         var cmp = SupplierEnrichment.Compare(Saved, doc);
-        Assert.False(cmp.Any);                      // currency / notes are not routing data; N0.188, COMML, NEWYORK are the same
+        Assert.False(cmp.HasChanged);               // notes are not routing data; N0.188, COMML, NEWYORK are the same
+        Assert.Equal(new[] { "Currency" }, cmp.Added.Select(a => a.Label));   // 0.55.0: a currency the supplier lacks is offered
+    }
+
+    [Fact]
+    public void A_country_or_currency_the_supplier_lacks_is_offered_once()
+    {
+        const string saved = "Account Number: 1\nSWIFT Code: DEMOHKHH\nSupported Currencies: HKD, USD";
+        var doc = "Account Number: 1\nSWIFT/BIC: DEMOHKHH\nCountry/Region: Hong Kong (China)\nCurrency: USD\nBank Country: Hong Kong";
+        var cmp = SupplierEnrichment.Compare(saved, doc);
+        Assert.Equal(new[] { "Country/Region" }, cmp.Added.Select(a => a.Label));   // USD is kept already; "Bank Country" is the engine's guess
+        Assert.False(SupplierEnrichment.Compare(saved + "\nCountry/Region: Hong Kong (China)", doc).Any);
     }
 
     [Fact]

@@ -42,6 +42,7 @@ public static class SupplierEnrichment
         ("bankcode", new(@"(?i)\bbank\s+(?:code|no\.?|number)\b|\bclearing\b")),
         ("routing", new(@"(?i)\b(?:routing|aba|sort\s*code|ifsc|cnaps|bsb)\b")),
         ("currency", new(@"(?i)^currency$|^account\s+currency$")),
+        ("country", new(@"(?i)^(?:beneficiary\s+)?country(?:\s*/\s*region)?$")),   // 0.55.0 ("Bank Country" is the engine's own guess, not this)
     ];
 
     private static readonly Regex NoteLabel = new(@"(?i)\b(?:notes?|remarks?|instructions?)\s*\d*$");
@@ -87,6 +88,10 @@ public static class SupplierEnrichment
     /// <summary>The fields compared (routing data); notes, terms, currency, country ... are not.</summary>
     private static readonly HashSet<string> Compared = ["account", "iban", "swift", "intswift", "bank", "bankaddress", "intbank", "branchcode", "bankcode", "routing", "name"];
 
+    private static readonly HashSet<string> AddOnly = ["country", "currency"];
+
+    private static string Words(string s) => string.Join(" ", Regex.Split(s.ToUpperInvariant(), @"[^\p{L}\p{N}]+").Where(w => w.Length > 0));
+
     /// <summary>0.40.0: a line the money is sent with (account, SWIFT, bank, its address / codes, intermediary, beneficiary).</summary>
     public static bool IsRoutingLabel(string label) => Compared.Contains(KeyOf(label));
 
@@ -127,6 +132,14 @@ public static class SupplierEnrichment
         var everything = Alnum((saved ?? "") + "\n" + (recordText ?? ""));
         foreach (var d in Lines(document))
         {
+            if (AddOnly.Contains(d.Key) && d.Value.Length > 0)
+            {
+                // 0.55.0 (C1): the document's country / currency is offered when the supplier keeps none (never "changed")
+                if (!savedLines.Any(s => s.Key == d.Key && s.Value.Length > 0)
+                    && !Regex.IsMatch(" " + Words((saved ?? "") + "\n" + (recordText ?? "")) + " ", " " + Regex.Escape(Words(d.Value)) + " "))
+                    cmp.Added.Add(d);
+                continue;
+            }
             if (!Compared.Contains(d.Key) || d.Value.Length == 0) continue;
             var same = savedLines.Where(s => s.Key == d.Key && s.Value.Length > 0).ToList();
             if (same.Count == 0)

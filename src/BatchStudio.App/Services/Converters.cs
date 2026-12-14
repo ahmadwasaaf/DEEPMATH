@@ -46,7 +46,8 @@ public sealed class AllTrueToVisibilityConverter : IMultiValueConverter
 public sealed class PartyLinkVisibleConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
-        values.Length >= 3 && values[0] is false && values[1] is false && values[2] is string s && s.Trim().Length > 0
+        values.Length >= 4 && values[0] is false && values[1] is false && values[2] is string s && s.Trim().Length > 0
+        && values[3] is true   // 0.55.0: while invoices are made the list is disabled and draws the name itself
             ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

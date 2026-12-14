@@ -98,6 +98,14 @@ public class ReportTests
             Assert.Equal("INV-1", ws.Cell("B13").GetString());
             Assert.Equal(rep.Invoices[^1].InvoiceNo, ws.Cell(12 + rep.Invoices.Count, 5).GetString());
             Assert.True(ws.Cell(13 + rep.Invoices.Count, 2).IsEmpty());
+            // 0.55.0 (P20): the activities caption on one line (F7:G7), gone when there is no activities text
+            if ((rep.Description ?? "").Trim().Length > 0)
+            {
+                Assert.Contains("نشاط", ws.Cell("F7").GetString());
+                Assert.True(ws.Cell("F7").IsMerged());
+            }
+            else
+                Assert.DoesNotContain("نشاط", ws.Cell("F7").GetString() + ws.Cell("G7").GetString());
             var outDir = Environment.GetEnvironmentVariable("BS_SAMPLE_OUT");
             if (!string.IsNullOrEmpty(outDir)) { Directory.CreateDirectory(outDir); File.Copy(outFile, Path.Combine(outDir, "SupplierReport_filled.xlsx"), true); }
         }

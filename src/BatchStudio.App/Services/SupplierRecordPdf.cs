@@ -44,12 +44,28 @@ public static class SupplierRecordPdf
         if (sb.Length > 0) yield return sb.ToString();
     }
 
+    private const string SitePattern =
+        @"(?<![@\w.-])(?:https?://)?(?:[A-Za-z0-9-]+\.)+(?:com\.cn|com\.hk|co\.in|com|cn|net|org|hk|in|co|io|biz|info|tw|sg|ae|uk|de)\b(?:/[^\s،,)\]]*)?";
+
+    /// <summary>0.55.0 (P21): where each website sits in a text (start, length), to colour it as a link.</summary>
+    public static IReadOnlyList<(int Start, int Length)> WebsiteSpans(string text)
+    {
+        var spans = new List<(int, int)>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? "", SitePattern,
+                     System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            var v = m.Value.TrimEnd('.', '/');
+            if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d+(\.\d+)+$")) continue;
+            spans.Add((m.Index, v.Length));
+        }
+        return spans;
+    }
+
     /// <summary>0.51.0: the websites written in a text (cn-advanced.cn, www.x.com, https://…), e-mail addresses left out.</summary>
     public static IReadOnlyList<string> Websites(string text)
     {
         var found = new List<string>();
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? "",
-                     @"(?<![@\w.-])(?:https?://)?(?:[A-Za-z0-9-]+\.)+(?:com\.cn|com\.hk|co\.in|com|cn|net|org|hk|in|co|io|biz|info|tw|sg|ae|uk|de)\b(?:/[^\s،,)\]]*)?",
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? "", SitePattern,
                      System.Text.RegularExpressions.RegexOptions.IgnoreCase))
         {
             var v = m.Value.TrimEnd('.', '/');
@@ -160,25 +176,22 @@ public static class SupplierRecordPdf
                         Put("■  " + text, 10.5, false, 0, false, 18);
                         try { ws.Cells[row - 1, 2].Characters(1, 1).Font.Color = sw; ws.Cells[row - 1, 2].Characters(1, 1).Font.Size = 16; } catch { }
                     }
-                    else Put(text, 10.5, false, 0);
+                    else
+                    {
+                        Put(text, 10.5, false, 0);
+                        // 0.55.0 (P21): a website inside the Activities in link blue, underlined (the PDF viewer opens it)
+                        if (s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase))
+                            foreach (var (start, len) in WebsiteSpans(text))
+                                try
+                                {
+                                    dynamic ch = ws.Cells[row - 1, 2].Characters(start + 1, len);
+                                    ch.Font.Color = 0xC16305;                // RGB(5, 99, 193), as Excel writes BGR
+                                    ch.Font.Underline = 2;                   // xlUnderlineStyleSingle
+                                }
+                                catch { }
+                    }
                 }
                 ranges.Add((captions[^1], row - 1));
-                // 0.51.0: each website of the Activities as its own clickable line
-                if (s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase))
-                    foreach (var site in Websites(string.Join(" ", s.Lines)))
-                    {
-                        Put("Website: " + site, 10.5, false, brand, false, 17);
-                        try
-                        {
-                            dynamic c = ws.Cells[row - 1, 2];
-                            ws.Hyperlinks.Add(c, site.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? site : "http://" + site,
-                                Type.Missing, site, "Website: " + site);
-                            c.Font.Color = brand;
-                            c.Font.Size = 10.5;
-                            c.Font.Name = "Segoe UI";
-                        }
-                        catch { }
-                    }
                 ranges[^1] = (ranges[^1].Caption, row - 1);
             }
 

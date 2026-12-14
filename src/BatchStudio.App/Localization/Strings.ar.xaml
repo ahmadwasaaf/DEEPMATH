@@ -927,4 +927,5 @@
     <sys:String x:Key="Shot.Saved">اتحفظت اللقطة على سطح المكتب: {0}</sys:String>
     <sys:String x:Key="Shot.Open">افتح الصورة</sys:String>
     <sys:String x:Key="Shot.Hint">اسحب عشان تحدد الجزء  ·  Esc للإلغاء</sys:String>
+    <sys:String x:Key="Claude.Cleared">متعلّم للموافقة: Claude وافق، والحساب وSWIFT هما المحفوظين، وكل السطور البنكية محفوظة - الملاحظات اللي تحت مابقتش بتوقّفه</sys:String>
 </ResourceDictionary>

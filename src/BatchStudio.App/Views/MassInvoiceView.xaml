@@ -124,6 +124,7 @@
                                                         <MultiTrigger.Conditions>
                                                             <Condition Property="IsKeyboardFocusWithin" Value="False" />
                                                             <Condition Property="IsDropDownOpen" Value="False" />
+                                                            <Condition Property="IsEnabled" Value="True" />
                                                         </MultiTrigger.Conditions>
                                                         <Setter Property="Foreground" Value="Transparent" />
                                                     </MultiTrigger>
@@ -189,6 +190,7 @@
                                                 <Binding ElementName="PartyCombo" Path="IsKeyboardFocusWithin" />
                                                 <Binding ElementName="PartyCombo" Path="IsDropDownOpen" />
                                                 <Binding Path="PartyName" />
+                                                <Binding ElementName="PartyCombo" Path="IsEnabled" />
                                             </MultiBinding>
                                         </TextBlock.Visibility>
                                     </TextBlock>

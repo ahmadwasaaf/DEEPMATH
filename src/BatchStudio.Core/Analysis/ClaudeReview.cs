@@ -365,7 +365,7 @@ public sealed class ClaudeFinal
                 var before = f.Bank;
                 f.Bank = BankLine(f.Bank, label, x);
                 if (f.Bank != before)                             // 0.42.0: only what was really put in the form
-                    f.Applied.Add($"Bank - {label}: {x.Kind} ({(x.Kind == "junk" ? "removed" : x.Document)})");
+                    f.Applied.Add($"Bank - {label}: {x.Kind} ({(x.Kind == "junk" && x.Document.Length == 0 ? "removed" : x.Document)})");
                 continue;
             }
             if (x.Kind == "junk") continue;                       // a company detail is never removed by itself
@@ -454,6 +454,10 @@ public sealed class ClaudeFinal
         if (at < 0 && x.Engine.Length > 3) at = lines.FindIndex(l => l.Contains(x.Engine, StringComparison.OrdinalIgnoreCase));
         switch (x.Kind)
         {
+            case "junk" when at >= 0 && x.Document.Length > 0:    // 0.55.0: junk in a line the document has -> the document's value
+                var jl = SupplierEnrichment.Lines(lines[at]).First().Label;
+                lines[at] = (jl.Length > 0 ? jl : label) + ": " + Value(key, x.Document);
+                break;
             case "junk":
                 if (at >= 0) lines.RemoveAt(at);
                 break;

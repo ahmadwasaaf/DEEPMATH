@@ -235,6 +235,24 @@ public static class ReportBooks
     /// </summary>
     private static int ActivitiesRows(IXLWorksheet ws, string text)
     {
+        // 0.55.0 (P20): the activities caption ("نبذة عن نشاط الشركة", G7 beside the Chinese name) on one line, and
+        // gone with the text when the section was folded
+        foreach (var cap in ws.Range(7, 2, 8, 7).CellsUsed().Where(c => System.Text.RegularExpressions.Regex.IsMatch(c.GetString(), @"(?i)activit|نشاط|نبذة")).ToList())
+        {
+            if (text.Trim().Length == 0) { cap.Value = ""; continue; }
+            cap.Style.Alignment.WrapText = false;
+            var left = cap.CellLeft();
+            if (!cap.IsMerged() && left.Address.ColumnNumber >= 2 && !left.IsMerged() && left.GetString().Trim().Length == 0)
+            {
+                var words = cap.GetString();
+                var style = cap.Style;
+                ws.Range(left, cap).Merge();                      // the merged range keeps its first cell: the caption goes there
+                left.Value = words;
+                left.Style = style;
+                left.Style.Alignment.WrapText = false;
+                ws.Range(left, cap).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+        }
         // 0.53.0: no activities (the section was folded on the report page): its caption and text rows are hidden
         if (text.Trim().Length == 0)
         {

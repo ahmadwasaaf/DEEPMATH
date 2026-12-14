@@ -304,8 +304,9 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         switch (r.Field)
         {
             case "address":
-                target.Value = target.Caption.Contains("Company Address", StringComparison.OrdinalIgnoreCase) && now.StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
-                               && !r.Value.StartsWith("Company Address", StringComparison.OrdinalIgnoreCase) ? "Company Address: " + r.Value : r.Value;
+                // 0.55.0 (A1): the Company Address field always starts with "Company Address: "
+                target.Value = target.Caption.Contains("Company Address", StringComparison.OrdinalIgnoreCase)
+                               && !r.Value.TrimStart().StartsWith("Company Address", StringComparison.OrdinalIgnoreCase) ? "Company Address: " + r.Value.Trim() : r.Value.Trim();
                 break;
             case "category":
                 var opt = target.Options?.FirstOrDefault(o => string.Equals(o.Trim(), r.Value.Trim(), StringComparison.OrdinalIgnoreCase))

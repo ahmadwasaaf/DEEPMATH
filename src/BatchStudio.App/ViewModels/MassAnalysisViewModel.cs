@@ -54,6 +54,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
 
     /// <summary>The engine's remarks that keep this row unticked (what is exempt for a known account with the same SWIFT left out).</summary>
     public IEnumerable<string> HoldingNotes => Result.Notes.Where(n => NeedsCheckNotes.Contains(n)
+                                                     && !(ClaudeCleared && ClearedByClaude.Contains(n))   // 0.55.0 (N18)
                                                      && !(Match.SwiftConfirmed && n is "swift_check" or "swift_corrected" or "v16_filled")
                                                      && !(IntermediaryConfirmed && n == "intermediary_swift_known")   // 0.38.0: the saved intermediary SWIFT
                                                      && !(n == "ocr_cleaned" && OcrCleanSafe))
@@ -63,6 +64,30 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
                                      .Concat(CompanyMayBeClosed ? new[] { "company_closed" } : Array.Empty<string>())   // 0.45.0
                                      .Concat(BankCompare is { HasChanged: true } ? new[] { "bank_changed" }
                                            : BankCompare is { HasAdded: true } ? new[] { "bank_lines_new" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
+
+    /// <summary>The reading doubts Claude's agreement settles (never a failed check, two accounts or another currency).</summary>
+    private static readonly HashSet<string> ClearedByClaude =
+        ["name_corrected", "v16_filled", "swift_check", "swift_corrected", "ocr_cleaned", "intermediary_swift_known"];
+
+    /// <summary>
+    /// 0.55.0 (N18): Claude read the document and found nothing the saved supplier lacks, the account is the saved one,
+    /// every SWIFT read is in the saved account and the document adds or changes no bank line: the engine's reading
+    /// doubts no longer hold the row (the remarks stay shown).
+    /// </summary>
+    public bool ClaudeCleared => Review is { Ok: true } r && r.Findings.All(IsCovered)
+                                 && Match.Status == AnalysisStatus.Matched && Match.Supplier != null && !HasConflict
+                                 && BankCompare is not { HasChanged: true } && BankCompare is not { HasAdded: true }
+                                 && SavedBankText.Length > 0 && SwiftsInSaved;
+
+    private bool SwiftsInSaved
+    {
+        get
+        {
+            var saved = System.Text.RegularExpressions.Regex.Replace(SavedBankText.ToUpperInvariant(), "[^A-Z0-9]", "");
+            var ids = (Result.Ids.TryGetValue("swift", out var a) ? a : []).Concat(Result.Ids.TryGetValue("intermediary_swift", out var b) ? b : []).ToList();
+            return ids.Count > 0 && ids.All(x => x.Length >= 8 && saved.Contains(x.ToUpperInvariant()[..8]));
+        }
+    }
 
     /// <summary>
     /// 0.33.0 smart protection: a photo cleaned only where the payment is not routed (branch / bank code, bank address,
@@ -364,6 +389,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     private List<string> RemarkList()
     {
         var list = new List<string>();
+        if (ClaudeCleared && Result.Notes.Any(ClearedByClaude.Contains)) list.Add(Loc.T("Claude.Cleared"));   // 0.55.0 (N18)
         // the contradictions first: what they are and between what
         foreach (var c in Result.Conflicts)
             if (Application.Current?.TryFindResource("Analysis.Conflict." + c.Code) is string ct)
