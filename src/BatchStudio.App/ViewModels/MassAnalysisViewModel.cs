@@ -311,6 +311,11 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     [ObservableProperty] private ReviewResult? _review;
     [ObservableProperty] private bool _reviewing;
 
+    /// <summary>0.56.0 (N19): the estimated percentage while Claude reviews this row.</summary>
+    public ClaudeProgress Progress { get; } = new();
+    public void ClaudeStarted(bool research) => Progress.Start(research);
+    public void ClaudeEnded(bool ok) => Progress.End(ok);
+
     /// <summary>Reviewed by Claude: a new supplier, a document with remarks, or a row that is not ticked.</summary>
     public bool NeedsClaude => IsNewSupplier || HasConflict || HasRemarks || !Include || Match.Status != AnalysisStatus.Matched;
 
@@ -1176,8 +1181,9 @@ public sealed partial class MassInvoiceViewModel
     /// Known supplier and account: the document's bank lines against the saved account (new lines / changed values hold
     /// the row for the form), the intermediary SWIFT against the saved one, and the empty plain fields it can fill.
     /// </summary>
-    private void PrepareEnrichment(AnalysisItemViewModel it)
+    private void PrepareEnrichment(AnalysisItemViewModel it, AnalysisResult? read = null)
     {
+        var doc = read ?? it.Result;   // 0.56.0 (B7): after Claude's review, what Claude read in the document
         try
         {
             if (it.HasConflict || it.Match.Status != AnalysisStatus.Matched || it.Match.Supplier is not { Id.Length: > 0 } sup) return;
@@ -1191,16 +1197,16 @@ public sealed partial class MassInvoiceViewModel
             var record = string.Join("\n", values.Where((v, i) => i < headers.Count && !SupplierBanks.IsBankHeader(headers, i)));
             BankComparison? cmp = null;
             bool interOk = false;
-            if (acc != null && it.Result.Bank.Trim().Length > 0)
+            if (acc != null && doc.Bank.Trim().Length > 0)
             {
-                cmp = SupplierEnrichment.Compare(acc.Text, it.Result.Bank, record);
+                cmp = SupplierEnrichment.Compare(acc.Text, doc.Bank, record);
                 var savedInter = SupplierEnrichment.IntermediarySwift(acc.Text);
-                var docInter = SupplierEnrichment.IntermediarySwift(it.Result.Bank);
+                var docInter = SupplierEnrichment.IntermediarySwift(doc.Bank);
                 interOk = savedInter != null && docInter != null && savedInter[..8] == docInter[..8];
             }
             // plain details for the empty fields
             var info = new List<(string, string)>();
-            var fresh = AnalysisRecords.NewSupplier(headers, "", it.Result, sup.Name, null, null);
+            var fresh = AnalysisRecords.NewSupplier(headers, "", doc, sup.Name, null, null);
             for (int c = 1; c < headers.Count && c < values.Length && c < fresh.Length; c++)
                 if (!SupplierBanks.IsBankHeader(headers, c) && InfoHeader.IsMatch(headers[c]) && values[c].Trim().Length == 0 && fresh[c].Trim().Length > 0)
                     info.Add((headers[c], fresh[c].Trim()));
@@ -1239,32 +1245,58 @@ public sealed partial class MassInvoiceViewModel
         _claudeCts?.Cancel();
         var cts = _claudeCts = new CancellationTokenSource();
         var engineFolder = Main.Settings.AnalysisEngineFolder;
-        int done = 0, diffs = 0, failed = 0;
+        int started = 0, done = 0, diffs = 0, failed = 0, ok = 0;
+        string? stop = null;
         foreach (var i in todo) i.Reviewing = true;
         try
         {
-            foreach (var i in todo)
+            // 0.56.0 (N20): up to 3 documents at once (the same use of the account, in less time)
+            using var gate = new SemaphoreSlim(3);
+            async Task One(AnalysisItemViewModel i)
             {
-                if (cts.IsCancellationRequested) break;
-                if (!ReviewItems.Contains(i)) continue;
-                ClaudeStatus = Loc.F("Claude.Progress", ++done, todo.Count);
-                // 0.39.0: a new supplier is also researched online (its details only, never banking data)
-                bool research = Main.Settings.ClaudeResearch && (i.IsNewSupplier || only != null) && !i.IsTestDocument;
-                if (research) ClaudeStatus = Loc.F("Claude.ProgressResearch", done, todo.Count);
-                var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token, research,
-                    research ? _categories.Select(c => c.Text).ToList() : null, research ? SavedLeads(i) : null);
-                i.Reviewing = false;
-                i.Review = res;
-                if (res.Ok && res.Findings.Count > 0) diffs++;
-                if (!res.Ok) failed++;
-                if (IsReviewFormOpen && _reviewFormItem == i) ReviewForm.SetClaudeReview(res, i.IsCovered);
-                await Task.Run(() => ClaudeReviewer.Keep(engineFolder, i.Result, res));
-                // signed out / usage limit / no internet: the next documents would fail the same way
-                if (!res.Ok && res.Error is not ("file type" or "timeout" or "no answer" or "unreadable answer") && done == failed)
+                await gate.WaitAsync(cts.Token);
+                try
                 {
-                    ClaudeStatus = Loc.F("Claude.Unavailable", ShortError(res.Error));
-                    return;
+                    if (cts.IsCancellationRequested || stop != null || !ReviewItems.Contains(i)) { i.Reviewing = false; return; }
+                    started++;
+                    bool research = Main.Settings.ClaudeResearch && (i.IsNewSupplier || only != null) && !i.IsTestDocument;
+                    ClaudeStatus = Loc.F(research ? "Claude.ProgressResearch" : "Claude.Progress", Math.Min(started, todo.Count), todo.Count);
+                    i.ClaudeStarted(research);
+                    var res = await ClaudeReviewer.ReviewAsync(claude, i.Result, i.FilePath, cts.Token, research,
+                        research ? _categories.Select(c => c.Text).ToList() : null, research ? SavedLeads(i) : null);
+                    done++;
+                    i.Reviewing = false;
+                    i.ClaudeEnded(res.Ok);
+                    i.Review = res;
+                    if (res.Ok) ok++;
+                    if (res.Ok && res.Findings.Count > 0) diffs++;
+                    if (!res.Ok) failed++;
+                    // 0.56.0 (B7): a known account is checked again with what Claude read in the document
+                    if (res.Ok && i.Match.Status == AnalysisStatus.Matched && !i.HasConflict)
+                    {
+                        var f = ClaudeFinal.From(i.Result, res);
+                        bool Junk(string field) => res.Findings.Any(x => x.Kind == "junk" && x.Document.Trim().Length == 0
+                                                                         && string.Equals(x.Field, field, StringComparison.OrdinalIgnoreCase));
+                        PrepareEnrichment(i, i.Result.WithClaude(f.Bank, Junk("company_address") ? "" : f.Address,
+                                                                 Junk("contact") ? "" : f.Contact));   // 0.56.0 (B6): never fills with junk
+                    }
+                    if (IsReviewFormOpen && _reviewFormItem == i) ReviewForm.SetClaudeReview(res, i.IsCovered);
+                    await Task.Run(() => ClaudeReviewer.Keep(engineFolder, i.Result, res));
+                    // signed out / usage limit / no internet: the next documents would fail the same way
+                    if (!res.Ok && res.Error is not ("file type" or "timeout" or "no answer" or "unreadable answer") && ok == 0)
+                    {
+                        stop = res.Error ?? "";
+                        cts.Cancel();
+                    }
                 }
+                finally { gate.Release(); }
+            }
+            try { await Task.WhenAll(todo.Select(One)); }
+            catch (OperationCanceledException) when (stop != null) { }
+            if (stop != null)
+            {
+                ClaudeStatus = Loc.F("Claude.Unavailable", ShortError(stop));
+                return;
             }
             ClaudeStatus = Loc.F("Claude.Done", done, diffs) + (failed > 0 ? "  ·  " + Loc.F("Claude.DoneFailed", failed) : "");
         }

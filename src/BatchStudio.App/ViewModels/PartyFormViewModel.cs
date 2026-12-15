@@ -153,7 +153,11 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         _profileCts?.Cancel();
         _profileCts = null;
         IsClaudeWorking = false;
+        Progress.Stop();
     }
+
+    /// <summary>0.56.0 (N19): the estimated percentage while Claude researches this supplier.</summary>
+    public ClaudeProgress Progress { get; } = new();
 
     // ------------------------------------------------------------------ 0.37.0: Claude's review of the document
     /// <summary>What Claude read differently from the engine (the document's value in green); nothing is filled by itself.</summary>
@@ -246,9 +250,13 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         ClaudeSummary = Loc.T("Claude.Researching");
         ClaudeLine = Loc.T("Claude.BoxTitle") + "  ·  " + Loc.T("Claude.Researching");
         IsClaudeWorking = true;
+        Progress.Start(true);
+        bool ended = false;
         try
         {
             var res = await ClaudeReviewer.ProfileAsync(claude, name, leads, categories, cts.Token);
+            Progress.End(res.Ok);
+            ended = true;
             if (cts.IsCancellationRequested || _editId != id || !IsOpen) return;
             if (!res.Ok)
             {
@@ -263,6 +271,7 @@ public sealed partial class PartyFormViewModel(MainViewModel main) : ObservableO
         catch (OperationCanceledException) { }
         finally
         {
+            if (!ended) Progress.Stop();
             if (_profileCts == cts) { _profileCts = null; IsClaudeWorking = false; }
         }
     }

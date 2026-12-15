@@ -81,6 +81,9 @@ public sealed class AppSettings
     public bool ClaudeResearch { get; set; } = true;
     /// <summary>0.46.0: the Claude box of the supplier form open (true) or closed to one line.</summary>
     public bool ClaudeBoxOpen { get; set; } = true;
+    /// <summary>0.56.0: the usual seconds of a Claude review / of a review with online research (for the estimated bar).</summary>
+    public double ClaudeAvgReviewSeconds { get; set; } = 12;
+    public double ClaudeAvgResearchSeconds { get; set; } = 50;
 
     /// <summary>Windows notification for each new email (Google account in Settings).</summary>
     public bool MailToasts { get; set; } = true;

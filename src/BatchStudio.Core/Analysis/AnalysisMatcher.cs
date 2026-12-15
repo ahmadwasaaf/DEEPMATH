@@ -55,6 +55,15 @@ public sealed class AnalysisResult
     /// <summary>The engine's own line for this document (kept for the text export: V16 changes and checks).</summary>
     public string RawJson { get; init; } = "";
 
+    /// <summary>0.56.0: this reading with the bank paragraph, address and contact as Claude read them in the document.</summary>
+    public AnalysisResult WithClaude(string bank, string address, string contact) => new()
+    {
+        File = File, FileName = FileName, Amount = Amount, Ok = Ok, Error = Error, CompanyName = CompanyName, LocalName = LocalName,
+        Address = address, Contact = contact, Bank = bank, Activity = Activity, BusinessCategory = BusinessCategory,
+        DocumentAmount = DocumentAmount, DocumentCurrency = DocumentCurrency, Ids = Ids, Seconds = Seconds, Notes = Notes,
+        AltBanks = AltBanks, Conflicts = Conflicts, Candidates = Candidates, TransactionNotes = TransactionNotes, RawJson = RawJson,
+    };
+
     public static AnalysisResult? Parse(string jsonLine)
     {
         try

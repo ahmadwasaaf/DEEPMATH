@@ -72,6 +72,31 @@
     </Style>
 
     <!-- the first cell of a company list (History #, Dashboard Rank, Reports ID): a click opens the supplier / client details -->
+    <!-- 0.56.0 (N19): Claude at work - an estimated percentage (the usual time of past reviews; waits at 95% until Claude ends) -->
+    <Style x:Key="ClaudeProgressBar" TargetType="ProgressBar">
+        <Setter Property="Height" Value="4" />
+        <Setter Property="Minimum" Value="0" />
+        <Setter Property="Maximum" Value="100" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Border x:Name="PART_Track" CornerRadius="2" Background="#33D97757" ClipToBounds="True">
+                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#FFD97757" Offset="0" />
+                                    <GradientStop Color="#FFF4B183" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- 0.53.0: Claude at work - a thin track with a light that runs across it (shown while Claude searches / compares) -->
     <Style x:Key="ClaudeWorkingBar" TargetType="ContentControl">
         <Setter Property="Height" Value="3" />

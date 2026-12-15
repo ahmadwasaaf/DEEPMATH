@@ -143,6 +143,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Settings = settings;
         Current = this;
+        ClaudeProgress.Settings = settings;                 // 0.56.0: the estimated Claude bar's usual times
+        ClaudeProgress.Save = SaveSettings;
         Settings.Background ??= new();
         Settings.ListWidths ??= [];
         Settings.RecentColors ??= [];

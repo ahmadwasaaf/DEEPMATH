@@ -189,8 +189,12 @@
                 </Button>
             </DockPanel>
             <!-- 0.53.0: Claude at work on this supplier -->
-            <ContentControl Style="{StaticResource ClaudeWorkingBar}" Margin="0,8,0,0"
-                            Visibility="{Binding IsClaudeWorking, Converter={StaticResource BoolToVis}}" />
+            <Grid Margin="0,8,0,0" Visibility="{Binding IsClaudeWorking, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <ProgressBar Style="{StaticResource ClaudeProgressBar}" Value="{Binding Progress.Percent, Mode=OneWay}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Progress.Text}" FontSize="10.5" Foreground="#D97757" Margin="6,0,0,0" VerticalAlignment="Center"
+                           ToolTip="{DynamicResource Claude.EstimateTip}" />
+            </Grid>
             <!-- Review: a blocked document's state, the document (click opens it), the conflict in full -->
             <TextBlock Text="{Binding Subtitle}" Foreground="#EF5350" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"
                        Visibility="{Binding HasSubtitle, Converter={StaticResource BoolToVis}}" />
