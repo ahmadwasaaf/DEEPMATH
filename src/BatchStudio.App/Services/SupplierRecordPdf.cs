@@ -45,7 +45,21 @@ public static class SupplierRecordPdf
     }
 
     private const string SitePattern =
-        @"(?<![@\w.-])(?:https?://)?(?:[A-Za-z0-9-]+\.)+(?:com\.cn|com\.hk|co\.in|com|cn|net|org|hk|in|co|io|biz|info|tw|sg|ae|uk|de)\b(?:/[^\s،,)\]]*)?";
+        @"(?<![@\w.-])(?:https?://)?(?:[A-Za-z0-9-]+\.)+(?:com\.cn|com\.hk|co\.in|net\.cn|org\.cn|com|cn|net|org|hk|in|co|io|biz|info|tw|sg|ae|uk|de|cc|me|top|xyz|shop|vip|ltd|tech|store|online|site|cloud|ru|tr|eg|sa)\b(?:/[^\s،,)\]]*)?";
+
+    /// <summary>0.57.0 (P22): "https://" in front of each website written without www. or a scheme.</summary>
+    public static string WithScheme(string text)
+    {
+        var spans = WebsiteSpans(text);
+        var sb = new System.Text.StringBuilder(text ?? "");
+        foreach (var (start, _) in spans.OrderByDescending(x => x.Start))
+        {
+            var rest = sb.ToString(start, Math.Min(12, sb.Length - start));
+            if (rest.StartsWith("http", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) continue;
+            sb.Insert(start, "https://");
+        }
+        return sb.ToString();
+    }
 
     /// <summary>0.55.0 (P21): where each website sits in a text (start, length), to colour it as a link.</summary>
     public static IReadOnlyList<(int Start, int Length)> WebsiteSpans(string text)
@@ -178,15 +192,17 @@ public static class SupplierRecordPdf
                     }
                     else
                     {
+                        bool acts = s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase);
+                        // 0.57.0 (P22): a website written without www. / http gets "https://" in the PDF, so the viewer
+                        // opens it as it opens www.fusa.cc (the saved Activities are not changed)
+                        if (acts) text = WithScheme(text);
                         Put(text, 10.5, false, 0);
-                        // 0.55.0 (P21): a website inside the Activities in link blue, underlined (the PDF viewer opens it)
-                        if (s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase))
+                        if (acts)
                             foreach (var (start, len) in WebsiteSpans(text))
                                 try
                                 {
                                     dynamic ch = ws.Cells[row - 1, 2].Characters(start + 1, len);
-                                    ch.Font.Color = 0xC16305;                // RGB(5, 99, 193), as Excel writes BGR
-                                    ch.Font.Underline = 2;                   // xlUnderlineStyleSingle
+                                    ch.Font.Color = 0xC16305;                // link blue RGB(5, 99, 193), as Excel writes BGR; no underline
                                 }
                                 catch { }
                     }

@@ -323,7 +323,31 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     public bool IsCovered(ReviewFinding f) =>
         f.Kind != "junk" && (SavedBankText.Length > 0 && SupplierEnrichment.IsSaved(f.Document, SavedBankText, SavedRecordText)
                              // 0.40.0: a one-time instruction the engine kept for this payment only is not a missing detail
-                             || Result.TransactionNotes.Any(t => SupplierEnrichment.IsSaved(f.Document, t)));
+                             || Result.TransactionNotes.Any(t => SupplierEnrichment.IsSaved(f.Document, t))
+                             || ContactSaved(f));
+
+    /// <summary>
+    /// 0.57.0 (B8): a contact finding is saved when every phone number, e-mail and Skype / contact name in it is somewhere
+    /// in the saved record (as the Activities keep them, in another order and wording).
+    /// </summary>
+    private bool ContactSaved(ReviewFinding f)
+    {
+        if (!f.Field.Contains("contact", StringComparison.OrdinalIgnoreCase) || SavedRecordText.Length == 0) return false;
+        var doc = f.Document ?? "";
+        var saved = SavedRecordText + "\n" + SavedBankText;
+        var pieces = new List<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(doc, @"\+?\d[\d\- ()]{6,}\d"))
+            pieces.Add("#" + System.Text.RegularExpressions.Regex.Replace(m.Value, @"\D", ""));
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(doc, @"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"))
+            pieces.Add(m.Value);
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(doc, @"(?i)(?:skype|contact(?:\s+person)?|wechat|whatsapp)\s*[:：]\s*([\w.\-]{3,})"))
+            pieces.Add(m.Groups[1].Value);
+        if (pieces.Count == 0) return false;
+        var flat = System.Text.RegularExpressions.Regex.Replace(saved, @"\D", "");
+        return pieces.All(p => p.StartsWith('#')
+            ? flat.Contains(p[1..])
+            : saved.Contains(p, StringComparison.OrdinalIgnoreCase));
+    }
     private int OpenFindings => Review is { Ok: true } r ? r.Findings.Count(f => !IsCovered(f)) : 0;
     private int CoveredFindings => Review is { Ok: true } r ? r.Findings.Count(IsCovered) : 0;
 
@@ -1298,7 +1322,10 @@ public sealed partial class MassInvoiceViewModel
                 ClaudeStatus = Loc.F("Claude.Unavailable", ShortError(stop));
                 return;
             }
-            ClaudeStatus = Loc.F("Claude.Done", done, diffs) + (failed > 0 ? "  ·  " + Loc.F("Claude.DoneFailed", failed) : "");
+            // 0.57.0 (B9): every row Claude has reviewed, not only this batch
+            var reviewed = ReviewItems.Where(x => x.Review is { Ok: true }).ToList();
+            ClaudeStatus = Loc.F("Claude.Done", reviewed.Count, reviewed.Count(x => x.Review!.Findings.Count > 0))
+                           + (failed > 0 ? "  ·  " + Loc.F("Claude.DoneFailed", failed) : "");
         }
         catch (OperationCanceledException) { ClaudeStatus = ""; }
         finally

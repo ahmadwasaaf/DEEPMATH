@@ -864,7 +864,7 @@
     <sys:String x:Key="Claude.RowCovered">{0} محفوظين بالفعل</sys:String>
     <sys:String x:Key="Claude.RowResearch">أونلاين: {0} معلومة</sys:String>
     <sys:String x:Key="Claude.RowSeconds">{0} ث</sys:String>
-    <sys:String x:Key="Claude.ProgressResearch">Claude بيراجع {0} / {1} وبيدوّر على المورد الجديد أونلاين …</sys:String>
+    <sys:String x:Key="Claude.ProgressResearch">Claude بيراجع {0} / {1} وبيدوّر على المورد أونلاين …</sys:String>
     <sys:String x:Key="Claude.AlreadySaved">محفوظة بالفعل ✓</sys:String>
     <sys:String x:Key="Claude.ResearchTitle">من النت (مورد جديد) - مفيش بيانات بنكية</sys:String>
     <sys:String x:Key="Claude.Research.native_name">الاسم المحلي</sys:String>

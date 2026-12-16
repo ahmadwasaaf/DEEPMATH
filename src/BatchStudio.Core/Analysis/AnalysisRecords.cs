@@ -81,11 +81,15 @@ public static class AnalysisRecords
         // the approved format: "Company Address: ..." (as the details checked with ChatGPT are written)
         var address = r.Address.Trim().Length == 0 || r.Address.TrimStart().StartsWith("Company Address", StringComparison.OrdinalIgnoreCase)
             ? r.Address : "Company Address: " + r.Address.Trim();
-        Set(Find(headers, "Company Address", "Address"), r.Contact.Length > 0 ? (address + "\n" + r.Contact.Replace(" · ", "\n")).Trim() : address);
+        // 0.57.0 (B10): the supplier's phone / e-mail go into Company's Activities (the address field keeps the address)
+        int actCol = Find(headers, "Company’s Activities", "Company's Activities", "Activities");
+        var contactLines = r.Contact.Split(" · ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                                    .Where(c => !r.Activity.Contains(c, StringComparison.OrdinalIgnoreCase)).ToList();
+        Set(Find(headers, "Company Address", "Address"), actCol < 0 && contactLines.Count > 0 ? (address + "\n" + string.Join("\n", contactLines)).Trim() : address);
         Set(SupplierBanks.BaseColumn(headers), r.Bank);
         Set(Find(headers, "Category (English | Arabic)", "Category"), category);
         Set(Find(headers, "DEFAULT TEMPLATE", "Template"), template);
-        Set(Find(headers, "Company’s Activities", "Company's Activities", "Activities"), r.Activity);
+        Set(actCol, string.Join("\n", new[] { r.Activity.Trim() }.Where(a => a.Length > 0).Concat(contactLines)));
         return v;
     }
 

@@ -58,11 +58,16 @@ public class AnalysisCategoryTests
     }
 
     [Fact]
-    public void Contact_goes_under_the_address()
+    public void Contact_goes_into_the_activities()
     {
-        var r = new AnalysisResult { CompanyName = "X", Address = "1 Road", Contact = "Tel: 123456789 · Email: a@b.com" };
-        var v = AnalysisRecords.NewSupplier(["ID", "Supplier Name (English)", "Company Address"], "S1", r, null, null, null);
-        Assert.Equal("Company Address: 1 Road\nTel: 123456789\nEmail: a@b.com", v[2]);
+        // 0.57.0 (B10): the address field keeps the address; phone / e-mail go into Company's Activities
+        var r = new AnalysisResult { CompanyName = "X", Address = "1 Road", Contact = "Tel: 123456789 · Email: a@b.com", Activity = "Lamps" };
+        var v = AnalysisRecords.NewSupplier(["ID", "Supplier Name (English)", "Company Address", "Company’s Activities"], "S1", r, null, null, null);
+        Assert.Equal("Company Address: 1 Road", v[2]);
+        Assert.Equal("Lamps\nTel: 123456789\nEmail: a@b.com", v[3]);
+        // a sheet without an Activities column keeps them under the address
+        var w = AnalysisRecords.NewSupplier(["ID", "Supplier Name (English)", "Company Address"], "S1", r, null, null, null);
+        Assert.Equal("Company Address: 1 Road\nTel: 123456789\nEmail: a@b.com", w[2]);
     }
 
     [Fact]
