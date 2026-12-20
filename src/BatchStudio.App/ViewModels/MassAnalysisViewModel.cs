@@ -62,6 +62,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
                                      .Concat(ReviewHolds ? new[] { "claude_review" } : Array.Empty<string>())
                                      .Concat(ClaudeFilled ? new[] { "claude_filled" } : Array.Empty<string>())
                                      .Concat(CompanyMayBeClosed ? new[] { "company_closed" } : Array.Empty<string>())   // 0.45.0
+                                     .Concat(CompanyDormant ? new[] { "company_dormant" } : Array.Empty<string>())       // 0.58.0
                                      .Concat(BankCompare is { HasChanged: true } ? new[] { "bank_changed" }
                                            : BankCompare is { HasAdded: true } ? new[] { "bank_lines_new" } : Array.Empty<string>());   // 0.37.0: Claude read the banking details differently
 
@@ -355,6 +356,9 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     /// <summary>0.45.0: Claude's research found the company deregistered / revoked / lapsed: checked before paying.</summary>
     public bool CompanyMayBeClosed => !_claudeDecided && Review is { Ok: true, ClosedStatus: not null };
 
+    /// <summary>0.58.0 (R18): dormant in its registry, or a strike-off notice - held for the user, like a closed one.</summary>
+    public bool CompanyDormant => !_claudeDecided && Review is { Ok: true, DormantOrStrikeOff: not null };
+
     public bool ReviewHolds => !_claudeDecided && Review is { Ok: true } r && r.Findings.Any(f => f.IsRouting && f.IsSure && !IsCovered(f));
 
     // ------------------------------------------------------------------ 0.40.0: a new supplier as Claude approves it
@@ -410,7 +414,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         OnPropertyChanged(nameof(HasRemarks));
         OnPropertyChanged(nameof(ShowShortRemarks));
         // banking details Claude reads differently: never ticked by itself (the user compares and ticks)
-        if ((ReviewHolds || ClaudeFilled || CompanyMayBeClosed) && Include) SetInclude(false);
+        if ((ReviewHolds || ClaudeFilled || CompanyMayBeClosed || CompanyDormant) && Include) SetInclude(false);
         OnPropertyChanged(nameof(UntickReason));
         Changed();
     }
@@ -433,6 +437,12 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         if (Review is { Ok: true, NotFoundAnywhere: true }) list.Add(Loc.T("Claude.NotFoundAnywhere"));
         if (Review is { Ok: true, ClosedStatus: { } cs })
             list.Add(Loc.F("Claude.CompanyClosed", cs.Value) + (cs.Url.Length > 0 ? " (" + cs.Url + ")" : ""));
+        if (Review is { Ok: true, DormantOrStrikeOff: { } ds })   // 0.58.0 (R18)
+        {
+            var notice = System.Text.RegularExpressions.Regex.Match(ds.Note ?? "", @"(?i)strike[\s-]*off\s+notice[^.;]*");
+            list.Add(Loc.F("Claude.CompanyDormant", (System.Text.RegularExpressions.Regex.IsMatch(ds.Value + " " + ds.Note, "(?i)dormant") ? "dormant" : ds.Value)
+                           + (notice.Success ? " · " + notice.Value.Trim() : "")) + (ds.Url.Length > 0 ? " (" + ds.Url + ")" : ""));
+        }
         if (Match.Note.Length > 0 && !(Match.Note == "Analysis.NoteNoAmount" && Amount != null)) list.Add(Loc.T(Match.Note));
         // 0.38.0: the document against the saved supplier
         if (BankCompare is { HasChanged: true } bc) list.Add(Loc.F("Enrich.RowChanged", CompareBank ?? 1, string.Join(", ", bc.Changed.Select(c => c.Document.Label))));
@@ -610,6 +620,7 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
             if (SupplierName.Trim().Length == 0) return Loc.T("Analysis.WhyNoName");
             var hold = HoldingNotes.ToList();
             if (hold.Contains("company_closed")) return Loc.T("Claude.WhyClosed");
+            if (hold.Contains("company_dormant")) return Loc.T("Claude.WhyDormant");
             if (hold.Count == 1 && hold[0] == "claude_review") return Loc.T("Claude.WhyHeld");
             if (hold.Count == 1 && hold[0] == "claude_filled") return Loc.T("Claude.WhyFilled");
             if (hold.Count == 2 && hold.Contains("claude_review") && hold.Contains("claude_filled")) return Loc.T("Claude.WhyFilled");

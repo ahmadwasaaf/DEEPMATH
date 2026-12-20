@@ -929,4 +929,6 @@
     <sys:String x:Key="Shot.Hint">اسحب عشان تحدد الجزء  ·  Esc للإلغاء</sys:String>
     <sys:String x:Key="Claude.Cleared">متعلّم للموافقة: Claude وافق، والحساب وSWIFT هما المحفوظين، وكل السطور البنكية محفوظة - الملاحظات اللي تحت مابقتش بتوقّفه</sys:String>
     <sys:String x:Key="Claude.EstimateTip">نسبة تقديرية من متوسط وقت المراجعات اللي فاتت: Claude مش بيقول هو خلّص قد إيه</sys:String>
+    <sys:String x:Key="Claude.CompanyDormant">⚠ الشركة خاملة في السجل ومالهاش نشاط تجاري مسجّل: {0} - اتأكد قبل الدفع</sys:String>
+    <sys:String x:Key="Claude.WhyDormant">موقوف: السجل بيقول إن الشركة خاملة أو عليها إشعار شطب - اتأكد قبل الدفع</sys:String>
 </ResourceDictionary>

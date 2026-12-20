@@ -31,6 +31,10 @@ public sealed class ReviewResult
     /// <summary>0.46.0: the research found the company in no registry or directory at all.</summary>
     public bool NotFoundAnywhere => Research.Any(x => x.Field == "status" && Regex.IsMatch(x.Value, @"(?i)^\s*not\s*found\s*$"));
     public ResearchItem? ClosedStatus => Research.FirstOrDefault(x => x.Field == "status" && ClaudeReview.IsClosedStatus(x.Value));
+
+    /// <summary>0.58.0 (R18): the registry files it as dormant, or it had a strike-off notice (even one discontinued).</summary>
+    public ResearchItem? DormantOrStrikeOff => ClosedStatus != null ? null : Research.FirstOrDefault(x => x.Field == "status"
+        && (Regex.IsMatch(x.Value, @"(?i)dormant") || Regex.IsMatch(x.Note ?? "", @"(?i)strike[\s-]*off\s+notice|gazette\s+notice|dormant")));
     /// <summary>0.39.0: what Claude found online for a new supplier (never banking data).</summary>
     public List<ResearchItem> Research { get; init; } = [];
     /// <summary>0.44.0: English translations of the document's notes written in Chinese (label, translation).</summary>
@@ -120,7 +124,9 @@ public static class ClaudeReview
            A mainland Chinese name ends in 有限公司 or 有限责任公司: search both forms (and the city's name with it);
            eulerpool, Qichacha (qcc.com), Aiqicha and Tianyancha pages give the registration code and status.
            Fields:
-           - native_name : its CURRENT REGISTERED name in its own language. Hong Kong companies use traditional Chinese
+           - native_name : ONLY a name written in another script (Chinese, Arabic, Cyrillic, Hindi ...): a company whose
+                           registered name is in Latin letters (UK, Malaysia, India ...) has NO native_name - leave it out.
+                           Its CURRENT REGISTERED name in its own language. Hong Kong companies use traditional Chinese
                            characters (貿易有限公司). Give the source: "registry" (an official registry), "online" (a
                            directory / its website). When sources disagree, give the registry's and name the other in
                            "note". A name that belongs to a FORMER name of the company is NOT its native_name: leave
@@ -146,6 +152,14 @@ public static class ClaudeReview
            - status      : its registration status as the registry (or a directory) gives it: active, or the word it
                            uses when it is not (deregistered, revoked, cancelled, dissolved, lapsed, struck off), with
                            the source; when sources disagree, give the one that is not active and say the other in "note".
+                           A registry that files it as DORMANT (UK SIC 99999, "dormant company accounts") gives "dormant",
+                           even while it is active. Any strike-off notice (even one discontinued later) goes in "note"
+                           with its date, as "strike-off notice YYYY-MM-DD".
+                           Every website or store page you write (its own site, an Alibaba / Made-in-China / 1688 store) you OPEN
+                           yourself first (WebFetch): a page that opens is written as the site; a page that is gone (404,
+                           "page unavailable", store closed) is NOT written as a site - write instead that it HAD that
+                           store / site and that the page was unavailable on <today's date>. A search result listing a
+                           page never shows that it is still live.
                            ALWAYS give a status: when the company is found (its own site, a directory, trade records)
                            but no source gives its registration status, give "unknown"; when NO registry or directory
                            record of this company is found at all, give "not found".
@@ -255,6 +269,8 @@ public static class ClaudeReview
                     string S(string k) => f[k]?.ToString().Trim() ?? "";
                     var field = S("field").ToLowerInvariant();
                     if (field is not ("native_name" or "address" or "activities" or "contact" or "category" or "status") || S("value").Length == 0) continue;
+                    // 0.58.0 (R17): a "native name" in Latin letters is the English name again - never a Chinese Name
+                    if (field == "native_name" && !Regex.IsMatch(S("value"), @"[^\u0000-\u024F\s\p{P}\p{N}]")) continue;
                     if (IsBankField(field)) continue;
                     var src = S("source").ToLowerInvariant() switch { "suggested_translation" => "suggested_translation", "registry" => "registry", _ => "online" };
                     var conf = f["confirmed"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) ? cb : src == "registry";

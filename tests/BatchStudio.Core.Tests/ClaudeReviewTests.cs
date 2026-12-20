@@ -249,5 +249,21 @@ public class ClaudeReviewTests
         Assert.Equal("Lapsed", RegistrationStatus.Normalize("LAPSED"));
         Assert.Equal("Lapsed", RegistrationStatus.Normalize("inactive"));
         Assert.Null(RegistrationStatus.Normalize(""));
+        Assert.Equal("Dormant", RegistrationStatus.Normalize("dormant"));            // 0.58.0
+        Assert.True(RegistrationStatus.IsWarning("Dormant"));
+        Assert.False(RegistrationStatus.IsWarning("Active"));
+    }
+
+    [Fact]
+    public void A_latin_native_name_is_dropped_and_dormant_is_flagged()
+    {
+        // 0.58.0 (R17 / R18): a UK company's "native name" is its English name; dormant + a strike-off notice holds the row
+        var rv = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":["
+            + "{\"field\":\"native_name\",\"value\":\"DEMO WORLD TRADE CO., LTD\",\"source\":\"registry\"},"
+            + "{\"field\":\"native_name\",\"value\":\"演示貿易有限公司\",\"source\":\"registry\"},"
+            + "{\"field\":\"status\",\"value\":\"active\",\"source\":\"registry\",\"note\":\"dormant accounts; strike-off notice 2025-02-25, discontinued\"}]}");
+        Assert.Equal("演示貿易有限公司", rv.Research.Single(x => x.Field == "native_name").Value);
+        Assert.NotNull(rv.DormantOrStrikeOff);
+        Assert.Null(rv.ClosedStatus);
     }
 }

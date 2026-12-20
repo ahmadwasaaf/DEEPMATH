@@ -929,4 +929,6 @@
     <sys:String x:Key="Shot.Hint">Drag to select an area  ·  Esc to cancel</sys:String>
     <sys:String x:Key="Claude.Cleared">Ticked: Claude agrees, the account and SWIFT are the saved ones and every bank line is saved - the reading remarks below no longer hold it</sys:String>
     <sys:String x:Key="Claude.EstimateTip">An estimate from the usual time of past reviews: Claude gives no progress of its own</sys:String>
+    <sys:String x:Key="Claude.CompanyDormant">⚠ Dormant in its registry - no trading recorded: {0} - check it before paying</sys:String>
+    <sys:String x:Key="Claude.WhyDormant">Held: the registry files the company as dormant or shows a strike-off notice - check it before paying</sys:String>
 </ResourceDictionary>

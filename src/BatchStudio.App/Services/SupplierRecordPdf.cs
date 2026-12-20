@@ -196,7 +196,10 @@ public static class SupplierRecordPdf
                         // 0.57.0 (P22): a website written without www. / http gets "https://" in the PDF, so the viewer
                         // opens it as it opens www.fusa.cc (the saved Activities are not changed)
                         if (acts) text = WithScheme(text);
-                        Put(text, 10.5, false, 0);
+                        // 0.58.0 (R18b): a dormant / closed registration status in red, bold - the supplier sees it
+                        bool warn = s.Label.Contains("Registration Status", StringComparison.OrdinalIgnoreCase)
+                                    && BatchStudio.Core.Analysis.RegistrationStatus.IsWarning(text);
+                        Put(text, 10.5, warn, warn ? 0x0000C0 : 0);       // RGB(192, 0, 0), as Excel writes BGR
                         if (acts)
                             foreach (var (start, len) in WebsiteSpans(text))
                                 try

@@ -11,7 +11,10 @@ public static class RegistrationStatus
     public const string Header = "Registration Status";
 
     public static readonly IReadOnlyList<string> Values =
-        ["Active", "Not found online", "Deregistered", "Revoked", "Dissolved", "Lapsed", "Struck off", "Unknown"];
+        ["Active", "Dormant", "Not found online", "Deregistered", "Revoked", "Dissolved", "Lapsed", "Struck off", "Unknown"];
+
+    /// <summary>0.58.0 (R18b): the statuses written in red in the supplier's PDF.</summary>
+    public static bool IsWarning(string? v) => (v ?? "").Trim() is "Dormant" or "Deregistered" or "Revoked" or "Dissolved" or "Lapsed" or "Struck off";
 
     /// <summary>One of <see cref="Values"/> for a status as a registry or Claude wrote it; null when it fits none.</summary>
     public static string? Normalize(string? raw)
@@ -20,6 +23,7 @@ public static class RegistrationStatus
         if (v.Length == 0) return null;
         if (Values.FirstOrDefault(x => string.Equals(x, v, StringComparison.OrdinalIgnoreCase)) is { } same) return same;
         if (Regex.IsMatch(v, @"(?i)^\s*not\s*found") || Regex.IsMatch(v, @"不存在|查无")) return "Not found online";
+        if (Regex.IsMatch(v, @"(?i)dormant|休眠")) return "Dormant";                    // 0.58.0 (R18b)
         if (Regex.IsMatch(v, @"(?i)struck\s*off|strike\s*off")) return "Struck off";
         if (Regex.IsMatch(v, @"(?i)revok|吊销|撤销")) return "Revoked";
         if (Regex.IsMatch(v, @"(?i)deregist|de-regist|cancel+ed|注销")) return "Deregistered";
