@@ -64,6 +64,7 @@ public static class TableWriter
             {
                 var row = r - 2 < table.Rows.Count ? table.Rows[r - 2] : null;
                 var s = row != null && i < row.Length ? row[i] ?? "" : "";
+                s = s.Replace("\r\n", "\n").Replace('\r', '\n');   // 0.58.0 (B11): an Excel cell's line break is "\n" (Alt+Enter)
                 var old = src.Text(r, colOf[i]);
                 // rows added below the old data were copied from a row above: every cell is written
                 if (!(r > oldLast && oldLast >= 2) && Same(old, s, kind)) { Flush(); continue; }

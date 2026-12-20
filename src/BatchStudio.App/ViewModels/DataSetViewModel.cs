@@ -59,6 +59,9 @@ public sealed partial class FieldEditViewModel : ObservableObject
         get => _row[_column] as string ?? "";
         set
         {
+            // 0.58.0 (B11): Enter in a field writes "\r\n", an Excel cell keeps "\n" (Alt+Enter) - a blank line typed
+            // with Enter then closed the program on Save; every value is kept with Excel's own line break
+            value = (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
             if (Value == value) return;
             _row.BeginEdit();
             _row[_column] = value;

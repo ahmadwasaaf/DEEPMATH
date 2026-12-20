@@ -12,6 +12,9 @@ public partial class App : Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
+        // 0.58.0 (B11): an error off the screen's thread closed the program without a word - it is written down now
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("crash", e.ExceptionObject as Exception);
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => { LogCrash("task", e.Exception); e.SetObserved(); };
         // every change to the BATCH STUDIO workbook is written by Microsoft Excel itself
         BatchStudio.Core.Workbook.Workspace.EditorFactory = Services.ExcelWorkbookEditor.Open;
         // invoices are written by Excel from the workbook's template sheet (shapes, heights, theme as in Excel)
@@ -239,6 +242,16 @@ public partial class App : Application
         first[^1] = "PAYMENT & BANKING INSTRUCTIONS\nBENEFICIARY BANK: SECOND DEMO BANK\nSWIFT BIC: DEMOCNSH\nBENEFICIARY ACCOUNT NO.: 6222 0000 1111";
         page.Session.SetCurrent(t);
         page.ShowCurrent();
+    }
+
+    private static void LogCrash(string kind, Exception? ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(SettingsStore.Folder);
+            File.AppendAllText(Path.Combine(SettingsStore.Folder, "error.log"), $"[{DateTime.Now:u}] {kind}: {ex}\n\n");
+        }
+        catch { }
     }
 
     private static void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
