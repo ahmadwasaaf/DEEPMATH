@@ -147,17 +147,18 @@ public static class ClaudeReview
                            (it has its own field; a different one goes to native_name), former names in English only,
                            never transliterated or translated into Arabic letters; the same for brand and product names.
            - activities  : IN ARABIC (Modern Standard Arabic), in SECTIONS - each a heading line starting with "■ "
-                           and then its text; a section with nothing found is LEFT OUT; in this order:
-                             ■ نبذة عامة            (who it is, in two or three sentences)
-                             ■ البيانات القانونية    (registration no. / social credit code · incorporation date · type
+                           and then its text; each heading EXACTLY as written below (Arabic | English, one line); a section with
+                           nothing found is LEFT OUT; in this order:
+                             ■ نبذة عامة | Overview   (who it is, in two or three sentences)
+                             ■ البيانات القانونية | Legal Information   (registration no. / social credit code · incorporation date · type
                                                       · capital · legal representative / director · status)
-                             ■ النشاط والمنتجات      (what it does; products on ONE line, comma-separated, in English)
-                             ■ الشركات التابعة       (subsidiaries / affiliates, " · "-separated)
-                             ■ المعايير والشهادات    (standards, certifications and inspection bodies, on one line)
-                             ■ أسواق التصدير         (export markets and trade records)
-                             ■ العناوين              (registered and operating addresses, each with its kind)
-                             ■ التواصل               (website · e-mail · phone · contact persons, " · "-separated)
-                             ■ تنبيهات               (only warnings: dormant, strike-off notice, deregistered, overdue
+                             ■ النشاط التجاري | Business Activities   (what it does; products on ONE line, comma-separated, in English)
+                             ■ الشركات التابعة | Subsidiaries   (subsidiaries / affiliates, " · "-separated)
+                             ■ المعايير والشهادات المعلنة | Standards & Certifications   (standards, certifications and inspection bodies, on one line)
+                             ■ أسواق التصدير | Export Markets   (export markets and trade records)
+                             ■ العناوين | Addresses   (registered and operating addresses, each with its kind)
+                             ■ التواصل | Contact   (website · e-mail · phone · contact persons, " · "-separated)
+                             ■ تنبيهات | Warnings   (only warnings: dormant, strike-off notice, deregistered, overdue
                                                       filings, a document address that differs from the registry ...)
                            Short lines, nothing lost, no sources section (sources go in "url" / "note"). Only facts you
                            found (a saved supplier: the consolidated text of 8a). When no activity is found, write the
@@ -221,6 +222,8 @@ public static class ClaudeReview
             copy it.
         6c. A one-time payment instruction (an invoice / contract / order number to quote, "payment for ...") is not a
             standing detail of the supplier: do not report it as missing.
+        6g. When engine.json has no company_name but the document writes the beneficiary / account name, report BOTH
+            "company_name" and "bank_details.Beneficiary Name" as "missing", with that name.
         7. "field": the engine's field name, or for bank_details the line's label as "bank_details.<label>".
         7b. A note / instruction line of bank_details (or one you report as missing) written in Chinese or another
             language than English: give its English translation in "translations" (the label and the translation).
@@ -417,6 +420,14 @@ public sealed class ClaudeFinal
         {
             f.Name = ben.Document.Trim();
             f.Applied.Add("Company name: wrong (document, as the beneficiary)");
+        }
+        // 0.60.0 (B13): the engine found no name and Claude reads the beneficiary in the document -> the supplier's name too
+        var benMissing = rv.Findings.FirstOrDefault(x => x.Kind == "missing" && Regex.IsMatch(ClaudeReview.FieldLabel(x.Field), @"(?i)^beneficiary(?:'s)?\s*name$|^account\s*name$")
+                                                         && skip?.Invoke(x) != true);
+        if (f.Name.Trim().Length == 0 && benMissing != null && benMissing.Document.Trim().Length > 2)
+        {
+            f.Name = benMissing.Document.Trim();
+            f.Applied.Add("Company name: missing (document, as the beneficiary)");
         }
         if (K(f.Name) != K(r.CompanyName))
         {

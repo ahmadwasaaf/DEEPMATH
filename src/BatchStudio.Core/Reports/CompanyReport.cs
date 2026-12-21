@@ -292,7 +292,8 @@ public static class ReportBooks
         if (sb.Length > 0 || pieces.Count == 0) pieces.Add(sb.ToString());
         // 0.59.0 (R20 / P25): Activities written in "■" sections keep their lines - each line its own row
         if (text.Contains('■'))
-            pieces = text.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            pieces = text.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)
+                         .Select(BatchStudio.Core.Analysis.ActivitySections.Heading).ToList();   // 0.60.0 (P26)
 
         if (pieces.Count > 1) ws.Row(9).InsertRowsBelow(pieces.Count - 1);
         for (int i = 0; i < pieces.Count; i++)

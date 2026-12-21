@@ -109,6 +109,28 @@ public class ClaudeReviewTests
     }
 
     [Fact]
+    public void A_missing_beneficiary_is_the_supplier_name_too()
+    {
+        var r = new AnalysisResult { CompanyName = "", Bank = "Account Number: 5550001\nSWIFT/BIC: DEMOHKHX" };
+        var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["
+            + "{\"field\":\"bank_details.Beneficiary Name\",\"engine\":\"\",\"document\":\"DEMO SEA GROUP CO., LIMITED\",\"kind\":\"missing\",\"confidence\":\"high\"}]}");
+        var f = ClaudeFinal.From(r, rv);
+        Assert.Equal("DEMO SEA GROUP CO., LIMITED", f.Name);
+        Assert.Contains("Beneficiary Name: DEMO SEA GROUP CO., LIMITED", f.Bank);
+        Assert.Contains("company_name", ClaudeReview.Prompt("d.pdf"));
+    }
+
+    [Fact]
+    public void Section_headings_get_their_english()
+    {
+        Assert.Equal("■ نبذة عامة | Overview", ActivitySections.Heading("■ نبذة عامة"));
+        Assert.Equal("■ النشاط التجاري | Business Activities", ActivitySections.Heading("■ النشاط والمنتجات"));
+        Assert.Equal("■ المعايير والشهادات المعلنة | Standards & Certifications", ActivitySections.Heading("■ المعايير والشهادات"));
+        Assert.Equal("■ تنبيهات | Warnings", ActivitySections.Heading("■ تنبيهات | Warnings"));
+        Assert.Equal("نص عادي", ActivitySections.Heading("نص عادي"));
+    }
+
+    [Fact]
     public void Junk_with_the_documents_value_replaces_the_line()
     {
         var r = new AnalysisResult

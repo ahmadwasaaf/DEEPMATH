@@ -33,7 +33,7 @@ public static class SupplierRecordPdf
     private static IEnumerable<string> Chunks(string text, int max)
     {
         if (text.Length <= max) { yield return text; yield break; }
-        var parts = System.Text.RegularExpressions.Regex.Split(text, @"(?<=[.。!?؟،;؛])\s+");
+        var parts = System.Text.RegularExpressions.Regex.Split(text, @"(?<=[.。!?؟])\s+");
         var sb = new System.Text.StringBuilder();
         foreach (var p in parts)
         {
@@ -186,18 +186,31 @@ public static class SupplierRecordPdf
                 Put(s.Label, s.Highlight ? 10 : 9, true, brand, false, 15);   // 0.50.0: every caption in the theme colour
                 IReadOnlyList<string> lines = s.Lines.Count == 0 ? new[] { "-" } : s.Lines;
                 // 0.51.0: a long paragraph in rows of a sentence or two, so a page can break inside it
-                if (s.Swatch == null) lines = lines.SelectMany(l => Chunks(l, 280)).ToList();
+                if (s.Swatch == null) lines = lines.SelectMany(l => Chunks(l, 450)).ToList();   // 0.60.0 (P28): whole sentences, never cut at a comma
                 bool inWarnings = false;                       // 0.59.0: inside the "■ تنبيهات" section
+                bool firstHeading = true;
                 foreach (var l in lines)
                 {
                     var text = l.Length == 0 ? " " : l;
                     // 0.59.0 (P25): a "■" heading of the Activities in bold, in the theme colour, with a little space above
                     if (s.Swatch == null && text.TrimStart().StartsWith('■') && s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase))
                     {
-                        inWarnings = System.Text.RegularExpressions.Regex.IsMatch(text, "تنبيه|(?i)warning");
+                        inWarnings = BatchStudio.Core.Analysis.ActivitySections.IsWarnings(text);
+                        // 0.60.0 (P27): a thin light line between the sections (not above the first)
+                        if (!firstHeading)
+                        {
+                            ws.Rows[row].RowHeight = 4;
+                            dynamic sep = ws.Cells[row, 2].Borders[9];   // bottom edge of the spacer
+                            sep.LineStyle = 1;
+                            sep.Weight = 1;                             // hairline
+                            sep.Color = 0xBFBFBF;                       // light grey
+                            row++;
+                        }
+                        firstHeading = false;
                         ws.Rows[row].RowHeight = 5;
                         row++;
-                        Put(text.Trim(), 10.5, true, inWarnings ? 0x0000C0 : brand);
+                        // 0.60.0 (P26): Arabic | English heading (an Arabic-only saved heading gets its English)
+                        Put(BatchStudio.Core.Analysis.ActivitySections.Heading(text), 10.5, true, inWarnings ? 0x0000C0 : brand);
                         continue;
                     }
                     if (s.Swatch is int sw)
