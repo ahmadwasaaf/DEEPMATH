@@ -1312,8 +1312,14 @@ public sealed partial class MassInvoiceViewModel
                         var f = ClaudeFinal.From(i.Result, res);
                         bool Junk(string field) => res.Findings.Any(x => x.Kind == "junk" && x.Document.Trim().Length == 0
                                                                          && string.Equals(x.Field, field, StringComparison.OrdinalIgnoreCase));
-                        PrepareEnrichment(i, i.Result.WithClaude(f.Bank, Junk("company_address") ? "" : f.Address,
-                                                                 Junk("contact") ? "" : f.Contact));   // 0.56.0 (B6): never fills with junk
+                        // 0.59.0 (B12): what Claude found ONLINE reaches a known supplier only by its Update button,
+                        // never by Approve all - the empty fields are filled from the document alone
+                        string Online(string field) => res.Research.FirstOrDefault(r => r.Field == field)?.Value ?? "";
+                        string addr = Junk("company_address") ? "" : f.Address;
+                        if (Online("address").Length > 0 && addr.Contains(Online("address"), StringComparison.OrdinalIgnoreCase)) addr = i.Result.Address;
+                        string contact = Junk("contact") ? "" : f.Contact;
+                        if (Online("contact").Length > 0 && contact.Contains(Online("contact"), StringComparison.OrdinalIgnoreCase)) contact = i.Result.Contact;
+                        PrepareEnrichment(i, i.Result.WithClaude(f.Bank, addr, contact));   // 0.56.0 (B6): never fills with junk
                     }
                     if (IsReviewFormOpen && _reviewFormItem == i) ReviewForm.SetClaudeReview(res, i.IsCovered);
                     await Task.Run(() => ClaudeReviewer.Keep(engineFolder, i.Result, res));

@@ -290,6 +290,9 @@ public static class ReportBooks
             else { sb.Clear(); sb.Append(next); }
         }
         if (sb.Length > 0 || pieces.Count == 0) pieces.Add(sb.ToString());
+        // 0.59.0 (R20 / P25): Activities written in "■" sections keep their lines - each line its own row
+        if (text.Contains('■'))
+            pieces = text.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
 
         if (pieces.Count > 1) ws.Row(9).InsertRowsBelow(pieces.Count - 1);
         for (int i = 0; i < pieces.Count; i++)
@@ -305,11 +308,20 @@ public static class ReportBooks
             target.Value = pieces[i];
             target.Style.Alignment.WrapText = true;
             target.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
-            if (rtl)
+            // 0.59.0 (P25): each row its own direction (an English line of a section stays left to right)
+            var first = pieces[i].FirstOrDefault(char.IsLetter);
+            bool rowRtl = first != default ? first is >= '\u0600' and <= '\u06FF' : rtl;
+            if (rowRtl)
             {
                 target.Style.Alignment.ReadingOrder = XLAlignmentReadingOrderValues.RightToLeft;
                 target.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
             }
+            else
+            {
+                target.Style.Alignment.ReadingOrder = XLAlignmentReadingOrderValues.LeftToRight;
+                target.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            }
+            if (pieces[i].StartsWith('■')) target.Style.Font.Bold = true;
             ws.Row(r).Height = Math.Min(409, Math.Max(18, (Lines(pieces[i], perLine) + 0.6) * lineHeight));
         }
         return pieces.Count - 1;

@@ -101,16 +101,16 @@ public static class ClaudeReview
             - category: only when the saved one does not fit the real products, or a more specific category of the
               list fits better.
             - activities (when anything is new, when the saved text repeats itself, or when it breaks the activities
-              rules below - e.g. the company's name written in Arabic letters - even with no new fact; then say in
-              "note" what was rewritten): ONE consolidated paragraph that
+              rules below - e.g. the company's name written in Arabic letters, or not yet in the SECTIONS below -
+              even with no new fact; then say in "note" what was rewritten): ONE consolidated text, in the SECTIONS
+              of the activities rule below, that
               merges the saved Company's Activities and your findings WITHOUT LOSING ANY FACT (lossless, not a
               summary): every unique fact of both kept (founding date, capital, registration /
               social credit code, legal status, business, products, export records, tenders and government
               contracts, website, phone, e-mail); facts said twice written once; the same meaning in other words
               unified; facts that only look alike but differ kept apart; a CONFLICT between the two sources keeps
-              both values, each with its source, marked "(يحتاج تحقق)"; ordered logically (identity and
-              registration, business and products, trade and tenders, contact). Keep a "Bank info:" line of the
-              saved text as its own last line, unchanged.
+              both values, each with its source, marked "(يحتاج تحقق)"; every fact put in its section. Keep a
+              "Bank info:" line of the saved text as its own last line, unchanged.
             Saved record:
             {{savedLeads.Trim()}}
 
@@ -118,7 +118,10 @@ public static class ClaudeReview
         8. After the review, research the company online (WebSearch / WebFetch) to complete the details the document
            does not give. Search in this order:
              a) official company registries: Hong Kong Companies Registry (cr.gov.hk, ICRIS / e-Search lists of new
-                companies), China's National Enterprise Credit Information system, other countries' registries;
+                companies - the weekly lists cr.gov.hk/docs/wrpt/RNC063_<dates>.pdf give the English AND Chinese
+                name, the CR number and the date; search "<English name>" with "cr.gov.hk"), China's National
+                Enterprise Credit Information system, other countries' registries. A registered Chinese name is
+                NEVER judged wrong because its words do not translate the English name - registries decide;
              b) company directories (Hong Kong company directories, Qichacha / Tianyancha, OpenCorporates ...);
              c) the company's own website (its Chinese / local-language page) and its Alibaba / Made-in-China store.
            A mainland Chinese name ends in 有限公司 or 有限责任公司: search both forms (and the city's name with it);
@@ -143,12 +146,23 @@ public static class ClaudeReview
                            INTERNATIONAL TRADING LIMITED شركة خاصة ..." - no Chinese / local company name anywhere in it
                            (it has its own field; a different one goes to native_name), former names in English only,
                            never transliterated or translated into Arabic letters; the same for brand and product names.
-           - activities  : a paragraph IN ARABIC (Modern Standard Arabic) on what the company does: its products, where
-                           it is, when it was founded, its registration code, its website, phone and e-mail - only
-                           facts you found (a saved supplier: the consolidated paragraph of 8a). When no activity is
-                           found, write it from the registry facts (company type, place and date of incorporation,
-                           registration number, status) and say its products are not known. Contact details and any
-                           other extra fact go INSIDE this paragraph: there is no separate contact field.
+           - activities  : IN ARABIC (Modern Standard Arabic), in SECTIONS - each a heading line starting with "■ "
+                           and then its text; a section with nothing found is LEFT OUT; in this order:
+                             ■ نبذة عامة            (who it is, in two or three sentences)
+                             ■ البيانات القانونية    (registration no. / social credit code · incorporation date · type
+                                                      · capital · legal representative / director · status)
+                             ■ النشاط والمنتجات      (what it does; products on ONE line, comma-separated, in English)
+                             ■ الشركات التابعة       (subsidiaries / affiliates, " · "-separated)
+                             ■ المعايير والشهادات    (standards, certifications and inspection bodies, on one line)
+                             ■ أسواق التصدير         (export markets and trade records)
+                             ■ العناوين              (registered and operating addresses, each with its kind)
+                             ■ التواصل               (website · e-mail · phone · contact persons, " · "-separated)
+                             ■ تنبيهات               (only warnings: dormant, strike-off notice, deregistered, overdue
+                                                      filings, a document address that differs from the registry ...)
+                           Short lines, nothing lost, no sources section (sources go in "url" / "note"). Only facts you
+                           found (a saved supplier: the consolidated text of 8a). When no activity is found, write the
+                           registry facts and say its products are not known. Contact details and any other extra fact
+                           go INSIDE these sections: there is no separate contact field.
            - status      : its registration status as the registry (or a directory) gives it: active, or the word it
                            uses when it is not (deregistered, revoked, cancelled, dissolved, lapsed, struck off), with
                            the source; when sources disagree, give the one that is not active and say the other in "note".

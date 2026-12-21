@@ -47,6 +47,11 @@ public static class SupplierRecordPdf
     private const string SitePattern =
         @"(?<![@\w.-])(?:https?://)?(?:[A-Za-z0-9-]+\.)+(?:com\.cn|com\.hk|co\.in|net\.cn|org\.cn|com|cn|net|org|hk|in|co|io|biz|info|tw|sg|ae|uk|de|cc|me|top|xyz|shop|vip|ltd|tech|store|online|site|cloud|ru|tr|eg|sa)\b(?:/[^\s،,)\]]*)?";
 
+    /// <summary>0.59.0 (P24): a line of the Activities that warns (dormant, struck off, strike-off notice, deregistered,
+    /// overdue in the registry, or a "تنبيه:" / "Warning:").</summary>
+    public static bool WarningLine(string text) => System.Text.RegularExpressions.Regex.IsMatch(text ?? "",
+        @"(?i)^\s*(?:تنبيه|warning)\s*[:：]|dormant|خامل|غير مزاولة|شطب|مشطوب|ملغا|ملغي|مقفول|موقوف|منحلّ?ة|struck[\s-]*off|strike[\s-]*off|deregistered|revoked|dissolved|متأخر");
+
     /// <summary>0.57.0 (P22): "https://" in front of each website written without www. or a scheme.</summary>
     public static string WithScheme(string text)
     {
@@ -182,9 +187,19 @@ public static class SupplierRecordPdf
                 IReadOnlyList<string> lines = s.Lines.Count == 0 ? new[] { "-" } : s.Lines;
                 // 0.51.0: a long paragraph in rows of a sentence or two, so a page can break inside it
                 if (s.Swatch == null) lines = lines.SelectMany(l => Chunks(l, 280)).ToList();
+                bool inWarnings = false;                       // 0.59.0: inside the "■ تنبيهات" section
                 foreach (var l in lines)
                 {
                     var text = l.Length == 0 ? " " : l;
+                    // 0.59.0 (P25): a "■" heading of the Activities in bold, in the theme colour, with a little space above
+                    if (s.Swatch == null && text.TrimStart().StartsWith('■') && s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        inWarnings = System.Text.RegularExpressions.Regex.IsMatch(text, "تنبيه|(?i)warning");
+                        ws.Rows[row].RowHeight = 5;
+                        row++;
+                        Put(text.Trim(), 10.5, true, inWarnings ? 0x0000C0 : brand);
+                        continue;
+                    }
                     if (s.Swatch is int sw)
                     {
                         Put("■  " + text, 10.5, false, 0, false, 18);
@@ -199,7 +214,9 @@ public static class SupplierRecordPdf
                         // 0.58.0 (R18b): a dormant / closed registration status in red, bold - the supplier sees it
                         bool warn = s.Label.Contains("Registration Status", StringComparison.OrdinalIgnoreCase)
                                     && BatchStudio.Core.Analysis.RegistrationStatus.IsWarning(text);
-                        Put(text, 10.5, warn, warn ? 0x0000C0 : 0);       // RGB(192, 0, 0), as Excel writes BGR
+                        // 0.59.0 (P24): a warning sentence of the Activities in red (dormant, strike-off, deregistered ...)
+                        bool redLine = acts && (inWarnings || WarningLine(text));
+                        Put(text, 10.5, warn, warn || redLine ? 0x0000C0 : 0);       // RGB(192, 0, 0), as Excel writes BGR
                         if (acts)
                             foreach (var (start, len) in WebsiteSpans(text))
                                 try
