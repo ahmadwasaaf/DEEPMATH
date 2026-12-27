@@ -104,7 +104,7 @@ public class ClaudeReviewTests
         Assert.Contains("Account Number: 3970000001", f.Bank);
         Assert.Equal("示例河流有限公司", f.LocalName);               // online / suggested: only into the empty field
         Assert.Equal("20/F, DEMO TOWER, 1 SAMPLE STREET", f.Address); // the document's address is kept
-        Assert.Equal("شركة تجريبية لتوريد الصمامات.\nTel 000-111", f.Activity);
+        Assert.Equal("شركة تجريبية لتوريد الصمامات.\nTel 000-111\n■ تنبيهات | Warnings\n" + ClaudeFinal.SuggestedNameWarning, f.Activity);   // 0.61.0 (R21)
         Assert.True(rv.HoldsBank);                                 // a routing value (branch code) differs
     }
 
