@@ -45,7 +45,7 @@ public static class ClaudeReviewer
         try
         {
             Directory.CreateDirectory(dir);
-            string? doc = PrepareDocument(documentPath, dir);
+            string? doc = PrepareDocument(documentPath, dir) ?? PrepareConverted(documentPath, dir, r);   // 0.61.0 (B16)
             if (doc == null) return new ReviewResult { Error = "file type" };
             await File.WriteAllTextAsync(Path.Combine(dir, "engine.json"), ClaudeReview.EngineJson(r), new UTF8Encoding(false), ct);
 
@@ -167,6 +167,78 @@ public static class ClaudeReviewer
         if (text == null || text.Trim().Length == 0) return null;
         File.WriteAllText(Path.Combine(dir, "document.txt"), text, new UTF8Encoding(false));
         return "document.txt";
+    }
+
+    /// <summary>0.61.0 (B16): an old Word / RTF / OpenDocument / old Excel file, as a PDF made by the installed Word or
+    /// Excel; when that fails, the text the engine read from it. Null only when neither is there.</summary>
+    private static string? PrepareConverted(string path, string dir, AnalysisResult r)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        var pdf = Path.Combine(dir, "document.pdf");
+        try
+        {
+            if (ext is ".doc" or ".rtf" or ".odt" or ".dot" or ".wps") WordToPdf(path, pdf);
+            else if (ext is ".xls" or ".ods" or ".csv") ExcelToPdf(path, pdf);
+            if (File.Exists(pdf) && new FileInfo(pdf).Length > 0) return "document.pdf";
+        }
+        catch { }
+        try
+        {
+            using var j = System.Text.Json.JsonDocument.Parse(r.RawJson ?? "{}");
+            if (j.RootElement.TryGetProperty("raw_text", out var t) && t.GetString() is { } raw && raw.Trim().Length > 20
+                && !raw.Trim().StartsWith("(stage", StringComparison.Ordinal))
+            {
+                File.WriteAllText(Path.Combine(dir, "document.txt"), raw, new UTF8Encoding(false));
+                return "document.txt";
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static void WordToPdf(string path, string pdf)
+    {
+        var type = Type.GetTypeFromProgID("Word.Application") ?? throw new InvalidOperationException("Word missing");
+        dynamic? app = null, doc = null;
+        try
+        {
+            app = Activator.CreateInstance(type)!;
+            app.Visible = false;
+            app.DisplayAlerts = 0;                                   // wdAlertsNone
+            try { app.AutomationSecurity = 3; } catch { }            // no macros run
+            doc = app.Documents.Open(path, false, true, false);      // ConfirmConversions, ReadOnly, AddToRecentFiles
+            doc.ExportAsFixedFormat(pdf, 17);                         // wdExportFormatPDF
+        }
+        finally
+        {
+            try { doc?.Close(false); } catch { }
+            try { if (doc != null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(doc); } catch { }
+            try { app?.Quit(false); } catch { }
+            try { if (app != null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app); } catch { }
+        }
+    }
+
+    private static void ExcelToPdf(string path, string pdf)
+    {
+        var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new InvalidOperationException("Excel missing");
+        dynamic? app = null, wb = null;
+        int? pid = null;
+        try
+        {
+            app = Activator.CreateInstance(type)!;
+            pid = ExcelProcess.Id(app);
+            app.DisplayAlerts = false;
+            app.Visible = false;
+            try { app.AutomationSecurity = 3; } catch { }
+            wb = app.Workbooks.Open(path, 0, true);
+            wb.ExportAsFixedFormat(0, pdf);
+        }
+        finally
+        {
+            try { wb?.Close(false); } catch { }
+            try { if (wb != null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(wb); } catch { }
+            ExcelProcess.Shutdown(app, pid);
+        }
     }
 
     private static string DocxText(string path)

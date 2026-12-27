@@ -34,7 +34,18 @@ public sealed class ReviewResult
 
     /// <summary>0.58.0 (R18): the registry files it as dormant, or it had a strike-off notice (even one discontinued).</summary>
     public ResearchItem? DormantOrStrikeOff => ClosedStatus != null ? null : Research.FirstOrDefault(x => x.Field == "status"
-        && (Regex.IsMatch(x.Value, @"(?i)dormant") || Regex.IsMatch(x.Note ?? "", @"(?i)strike[\s-]*off\s+notice|gazette\s+notice|dormant")));
+        && (Said(x.Value, @"dormant") || Said(x.Note ?? "", @"strike[\s-]*off\s+notice|gazette\s+notice|dormant")));
+
+    /// <summary>0.61.0 (B14): the words are said, not denied ("No strike-off notice was found", "not dormant").</summary>
+    private static bool Said(string text, string words)
+    {
+        foreach (Match m in Regex.Matches(text, "(?i)" + words))
+        {
+            var before = text[Math.Max(0, m.Index - 40)..m.Index];
+            if (!Regex.IsMatch(before, @"(?i)\b(?:no|not|nor|never|without|neither|none)\b[^.;:]*$")) return true;
+        }
+        return false;
+    }
     /// <summary>0.39.0: what Claude found online for a new supplier (never banking data).</summary>
     public List<ResearchItem> Research { get; init; } = [];
     /// <summary>0.44.0: English translations of the document's notes written in Chinese (label, translation).</summary>
@@ -119,7 +130,11 @@ public static class ClaudeReview
            does not give. Search in this order:
              a) official company registries: Hong Kong Companies Registry (cr.gov.hk, ICRIS / e-Search lists of new
                 companies - the weekly lists cr.gov.hk/docs/wrpt/RNC063_<dates>.pdf give the English AND Chinese
-                name, the CR number and the date; search "<English name>" with "cr.gov.hk"), China's National
+                name, the CR number and the date; search "<English name>" with "cr.gov.hk"; a company that CHANGED
+                its name is in the lists of changed names (wk_new&changednamecoys_<date>.pdf, RNC063 "change of
+                name"), not under its first name. Open the page of a large PDF itself (...pdf#page=N). When you
+                cannot read a registry PDF, say so in "note" and in ■ تنبيهات - never "not found" because a file
+                could not be read), China's National
                 Enterprise Credit Information system, other countries' registries. A registered Chinese name is
                 NEVER judged wrong because its words do not translate the English name - registries decide;
              b) company directories (Hong Kong company directories, Qichacha / Tianyancha, OpenCorporates ...);
@@ -137,6 +152,9 @@ public static class ClaudeReview
                            Say in "note" how the English name was linked to it: a source that gives both names, or
                            only the translation and the city (then "confirmed" is false).
                            Only when nothing is found, give your closest translation with source "suggested_translation".
+                           A Chinese name the DOCUMENT writes is the document's (report it as company_name_local), never
+                           a "suggested_translation". When native_name is a suggested_translation, end ■ تنبيهات with:
+                           "الاسم الصيني ترجمة مقترحة وليس اسماً مسجلاً، يرجى مراجعة الاسم الرسمي مع المورد."
            - address     : the company's full address, ONLY when the document gives none. Its supplier pages on
                            Made-in-China / Alibaba / 1688 often give the factory's full address (street and number).
                            Write it in ENGLISH / Latin letters only (pinyin for Chinese place names: "No. 1318 Huanghe
@@ -160,6 +178,9 @@ public static class ClaudeReview
                              ■ التواصل | Contact   (website · e-mail · phone · contact persons, " · "-separated)
                              ■ تنبيهات | Warnings   (only warnings: dormant, strike-off notice, deregistered, overdue
                                                       filings, a document address that differs from the registry ...)
+                           NOT warnings (never in ■ تنبيهات on their own): a company registered outside mainland China
+                           with an account at a mainland bank (NRA / OSA / FTN accounts are made for that); a bank whose
+                           head-office address or head-office SWIFT is given for a branch (Chinese banks do this).
                            Short lines, nothing lost, no sources section (sources go in "url" / "note"). Only facts you
                            found (a saved supplier: the consolidated text of 8a). When no activity is found, write the
                            registry facts and say its products are not known. Contact details and any other extra fact
@@ -181,7 +202,10 @@ public static class ClaudeReview
            - category    : from the products it really makes or sells (its store pages, trade records), not from
                            the words of its name: the MOST SPECIFIC category of the list below that fits, copied
                            exactly (salon / barber chairs: the salon equipment one, not furniture). When the products
-                           are not known, the general trading one.
+                           are not known, keep the category its name gives ("... ELECTRONIC ..." -> the electronics one;
+                           its registered Chinese name counts too: 電子貿易 = electronics); the general trading one only
+                           when neither the products nor the name say what it sells. "source" of a category is "online"
+                           (never "suggested_translation").
            Never use online information for the banking details: they come from the document only.
            Make sure the company you found is the same one (name, city, products). If unsure, leave it out.
            "confirmed": true only when an official registry gives it, or two independent sources agree and none
@@ -478,12 +502,37 @@ public sealed class ClaudeFinal
         if (summary.Count + contact.Count > 0)
             f.Activity = string.Join("\n", summary.Concat(f.Activity.Trim().Length > 0 ? new[] { f.Activity.Trim() } : Array.Empty<string>()).Concat(contact));
         if (f.LocalName.Trim().Length == 0) f.NativeSource = "not_found";
+        // 0.61.0 (R21): a Chinese name that is only Claude's translation stays in its field, and the supplier is asked for the real one
+        if (f.NativeSource == "suggested_translation" && !f.Activity.Contains("ترجمة مقترحة"))
+        {
+            f.Activity = ActivitySections.AddWarning(f.Activity, SuggestedNameWarning);
+            f.Applied.Add("activities: suggested-name warning added");
+        }
         return f;
     }
+
+    public const string SuggestedNameWarning = "الاسم الصيني ترجمة مقترحة وليس اسماً مسجلاً، يرجى مراجعة الاسم الرسمي مع المورد.";
 
     /// <summary>0.41.0: an account number without spaces (all its letters and digits kept).</summary>
     private static string Value(string key, string v) =>
         key is "account" or "iban" ? Regex.Replace(v.Trim(), @"^([A-Za-z0-9]+(?:\s+(?=[A-Za-z]*\d)[A-Za-z0-9]+)+)", m => Regex.Replace(m.Value, @"\s+", "")) : v.Trim();
+
+    /// <summary>0.61.0 (B15): the usual order of a bank paragraph, so a line Claude adds goes in its place, not at the end.</summary>
+    private static readonly string[] LineOrder = ["name", "account", "iban", "bank", "bankaddress", "swift", "branchcode", "bankcode", "routing", "intbank", "intswift"];
+
+    private static int InsertAt(List<string> lines, string key)
+    {
+        int rank = Array.IndexOf(LineOrder, key);
+        if (rank < 0) return lines.Count;                       // currency, notes ... : after the routing lines, as before
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var k = SupplierEnrichment.Lines(lines[i]).FirstOrDefault()?.Key ?? "";
+            int r = Array.IndexOf(LineOrder, k);
+            if (r > rank || (r < 0 && k.Length > 0 && !k.StartsWith("l:"))) return i;
+            if (r < 0 && k.StartsWith("l:") && i > 0) return i;   // a note line: routing lines go before it
+        }
+        return lines.Count;
+    }
 
     /// <summary>A bank line of the paragraph: added (missing), its value replaced (wrong) or removed (junk).</summary>
     private static string BankLine(string bank, string label, ReviewFinding x)
@@ -509,7 +558,7 @@ public sealed class ClaudeFinal
                 lines[at] = (lab.Length > 0 ? lab : label) + ": " + Value(key, x.Document);
                 break;
             default:                                              // missing (or a wrong value whose line is not there)
-                if (x.Document.Length > 0) lines.Add(label + ": " + Value(key, x.Document));
+                if (x.Document.Length > 0) lines.Insert(InsertAt(lines, key), label + ": " + Value(key, x.Document));
                 break;
         }
         return string.Join("\n", lines.Where((l, i) => l.Trim().Length > 0 || i < lines.Count - 1)).Trim('\n');

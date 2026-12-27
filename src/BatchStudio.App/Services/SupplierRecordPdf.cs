@@ -52,6 +52,10 @@ public static class SupplierRecordPdf
     public static bool WarningLine(string text) => System.Text.RegularExpressions.Regex.IsMatch(text ?? "",
         @"(?i)^\s*(?:تنبيه|warning)\s*[:：]|dormant|خامل|غير مزاولة|شطب|مشطوب|ملغا|ملغي|مقفول|موقوف|منحلّ?ة|struck[\s-]*off|strike[\s-]*off|deregistered|revoked|dissolved|متأخر");
 
+    /// <summary>0.61.0 (P31): a line saying its websites could not be opened / no longer work.</summary>
+    public static bool DeadSiteLine(string text) => System.Text.RegularExpressions.Regex.IsMatch(text ?? "",
+        @"(?i)تعذّ?ر\s+فتح|لا\s+يفتح|لا\s+تفتح|لا\s+يعمل|لم\s+يعد\s+يعمل|متوقف|(?:could|can)\s*not\s+(?:be\s+)?open|refused\s+the\s+connection|no\s+longer\s+(?:works|online)|\b404\b");
+
     /// <summary>0.57.0 (P22): "https://" in front of each website written without www. or a scheme.</summary>
     public static string WithScheme(string text)
     {
@@ -157,6 +161,9 @@ public static class SupplierRecordPdf
                 {
                     c.ReadingOrder = -5004;                // right to left
                     c.HorizontalAlignment = -4152;         // right
+                    // 0.61.0 (P30): a font that has the Arabic letters, so Excel measures the row with the font it prints
+                    // (the default font has none: Excel guessed the height with another and left an empty line)
+                    c.Font.Name = "Arial";
                 }
                 else
                 {
@@ -199,15 +206,15 @@ public static class SupplierRecordPdf
                         // 0.60.0 (P27): a thin light line between the sections (not above the first)
                         if (!firstHeading)
                         {
-                            ws.Rows[row].RowHeight = 4;
+                            ws.Rows[row].RowHeight = 10;                // 0.61.0 (P29): room above the line
                             dynamic sep = ws.Cells[row, 2].Borders[9];   // bottom edge of the spacer
                             sep.LineStyle = 1;
                             sep.Weight = 1;                             // hairline
                             sep.Color = 0xBFBFBF;                       // light grey
                             row++;
                         }
+                        ws.Rows[row].RowHeight = firstHeading ? 5 : 8;     // 0.61.0 (P29): room under the line
                         firstHeading = false;
-                        ws.Rows[row].RowHeight = 5;
                         row++;
                         // 0.60.0 (P26): Arabic | English heading (an Arabic-only saved heading gets its English)
                         Put(BatchStudio.Core.Analysis.ActivitySections.Heading(text), 10.5, true, inWarnings ? 0x0000C0 : brand);
@@ -223,14 +230,16 @@ public static class SupplierRecordPdf
                         bool acts = s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase);
                         // 0.57.0 (P22): a website written without www. / http gets "https://" in the PDF, so the viewer
                         // opens it as it opens www.fusa.cc (the saved Activities are not changed)
-                        if (acts) text = WithScheme(text);
+                        // 0.61.0 (P31): a site Claude says could not be opened stays plain text (not a link that fails)
+                        bool deadSites = acts && DeadSiteLine(text);
+                        if (acts && !deadSites) text = WithScheme(text);
                         // 0.58.0 (R18b): a dormant / closed registration status in red, bold - the supplier sees it
                         bool warn = s.Label.Contains("Registration Status", StringComparison.OrdinalIgnoreCase)
                                     && BatchStudio.Core.Analysis.RegistrationStatus.IsWarning(text);
                         // 0.59.0 (P24): a warning sentence of the Activities in red (dormant, strike-off, deregistered ...)
                         bool redLine = acts && (inWarnings || WarningLine(text));
                         Put(text, 10.5, warn, warn || redLine ? 0x0000C0 : 0);       // RGB(192, 0, 0), as Excel writes BGR
-                        if (acts)
+                        if (acts && !deadSites)
                             foreach (var (start, len) in WebsiteSpans(text))
                                 try
                                 {

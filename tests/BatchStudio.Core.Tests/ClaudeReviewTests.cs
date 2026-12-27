@@ -288,4 +288,49 @@ public class ClaudeReviewTests
         Assert.NotNull(rv.DormantOrStrikeOff);
         Assert.Null(rv.ClosedStatus);
     }
+
+    [Fact]
+    public void A_denied_strike_off_notice_is_not_dormant()
+    {
+        // 0.61.0 (B14): "No strike-off notice was found" is not a strike-off notice
+        var rv = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":["
+            + "{\"field\":\"status\",\"value\":\"active\",\"source\":\"online\",\"note\":\"Directories list it as Live. No strike-off notice found.\"}]}");
+        Assert.Null(rv.DormantOrStrikeOff);
+    }
+
+    [Fact]
+    public void A_missing_bank_line_goes_in_its_place()
+    {
+        // 0.61.0 (B15): the account and the bank Claude adds are not put at the end
+        var r = new AnalysisResult { CompanyName = "DEMO CO., LIMITED",
+            Bank = "Beneficiary Name: DEMO CO., LIMITED\nBeneficiary Bank Address: NO.1 DEMO ROAD\nBeneficiary Bank SWIFT/BIC: DEMOCNSHXXX" };
+        var rv = ClaudeReview.Parse("{\"verdict\":\"issues\",\"findings\":["
+            + "{\"field\":\"bank_details.Account Number\",\"engine\":\"\",\"document\":\"NRA5550001\",\"kind\":\"missing\",\"confidence\":\"high\"},"
+            + "{\"field\":\"bank_details.Beneficiary Bank\",\"engine\":\"\",\"document\":\"DEMO COMMERCIAL BANK\",\"kind\":\"missing\",\"confidence\":\"high\"}]}");
+        var lines = ClaudeFinal.From(r, rv).Bank.Split('\n');
+        Assert.StartsWith("Account Number:", lines[1]);
+        Assert.StartsWith("Beneficiary Bank:", lines[2]);
+        Assert.StartsWith("Beneficiary Bank Address:", lines[3]);
+    }
+
+    [Fact]
+    public void A_suggested_chinese_name_adds_a_warning()
+    {
+        // 0.61.0 (R21): the guessed name stays in its field and the supplier is asked for the real one
+        var r = new AnalysisResult { CompanyName = "DEMO ELECTRONIC CO., LIMITED", Bank = "Account Number: 123456789" };
+        var rv = ClaudeReview.Parse("{\"verdict\":\"ok\",\"findings\":[],\"research\":["
+            + "{\"field\":\"native_name\",\"value\":\"演示電子有限公司\",\"source\":\"suggested_translation\"},"
+            + "{\"field\":\"activities\",\"value\":\"■ نبذة عامة | Overview\\nشركة تجريبية.\",\"source\":\"online\"}]}");
+        var f = ClaudeFinal.From(r, rv);
+        Assert.Equal("演示電子有限公司", f.LocalName);
+        Assert.Contains("■ تنبيهات | Warnings\n" + ClaudeFinal.SuggestedNameWarning, f.Activity);
+    }
+
+    [Fact]
+    public void A_warning_goes_into_the_warnings_section()
+    {
+        var a = "■ نبذة عامة | Overview\nنص.\n■ تنبيهات | Warnings\nتنبيه أول.\nBank info: X";
+        Assert.Equal("■ نبذة عامة | Overview\nنص.\n■ تنبيهات | Warnings\nتنبيه أول.\nتنبيه ثان.\nBank info: X",
+            ActivitySections.AddWarning(a, "تنبيه ثان."));
+    }
 }

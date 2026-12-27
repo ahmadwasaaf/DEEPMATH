@@ -23,6 +23,29 @@ public static class ActivitySections
 
     public static bool IsWarnings(string line) => Regex.IsMatch(line ?? "", "(?i)تنبيه|warning");
 
+    /// <summary>0.61.0 (R21): a warning line in the "■ تنبيهات | Warnings" section (made, last, when there is none).</summary>
+    public static string AddWarning(string activity, string line)
+    {
+        var lines = (activity ?? "").Replace("\r", "").Split('\n').ToList();
+        int h = lines.FindIndex(l => IsHeading(l) && IsWarnings(l));
+        if (h < 0)
+        {
+            int bankInfo = lines.FindIndex(l => l.TrimStart().StartsWith("Bank info:", StringComparison.OrdinalIgnoreCase));
+            int at = bankInfo >= 0 ? bankInfo : lines.Count;
+            while (at > 0 && lines[at - 1].Trim().Length == 0) at--;
+            lines.Insert(at, "■ تنبيهات | Warnings");
+            lines.Insert(at + 1, line);
+        }
+        else
+        {
+            int end = h + 1;
+            while (end < lines.Count && !IsHeading(lines[end]) && !lines[end].TrimStart().StartsWith("Bank info:", StringComparison.OrdinalIgnoreCase)) end++;
+            while (end > h + 1 && lines[end - 1].Trim().Length == 0) end--;
+            lines.Insert(end, line);
+        }
+        return string.Join("\n", lines).Trim();
+    }
+
     /// <summary>A heading saved in Arabic alone gets its English after " | " (one written with "|" stays as it is).</summary>
     public static string Heading(string line)
     {

@@ -232,7 +232,9 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
         get
         {
             // the account as the document writes it (TEST-ACCT-00481), the compact id only for matching
-            var m = System.Text.RegularExpressions.Regex.Match(Result.Bank ?? "",
+            // 0.61.0 (B17): the account as Claude corrected it from the document (OSA... kept), else the engine's
+            var bankText = ClaudeFinal?.Bank is { Length: > 0 } cb ? cb : Result.Bank ?? "";
+            var m = System.Text.RegularExpressions.Regex.Match(bankText,
                 @"(?im)^(?:Account Number|Account No\.?|IBAN)(?:\s*\([^)\n]{0,20}\))?:[ \t]*(\S.*?)\s*$");
             var acc = m.Success ? m.Groups[1].Value : Result.AccountIds.FirstOrDefault() ?? "";
             var swift = Result.Ids.TryGetValue("swift", out var s) ? s.FirstOrDefault() ?? "" : "";
@@ -400,6 +402,8 @@ public sealed partial class AnalysisItemViewModel : ObservableObject
     {
         ClaudeFinal = value is { Ok: true } && (value.Findings.Count > 0 || value.Research.Count > 0)
             ? BatchStudio.Core.Analysis.ClaudeFinal.From(Result, value, IsCovered) : null;
+        OnPropertyChanged(nameof(AccountText));                      // 0.61.0 (B17)
+        OnPropertyChanged(nameof(HasAccountText));
         // 0.44.0: a new supplier's name as Claude read it in the document (the user's own edit is kept)
         if (IsNewSupplier && Draft == null && ClaudeFinal is { } fin && fin.Name.Trim().Length > 2
             && fin.Name != Result.CompanyName && SupplierName == StripLabel(Result.CompanyName))
@@ -845,7 +849,11 @@ public sealed partial class MassInvoiceViewModel
             };
         // 0.41.0: Claude's category from the list, when the document did not say what the supplier does
         int catCol = AnalysisRecords.Find(headers, "Category (English | Arabic)", "Category");
-        if (catCol > 0 && fin.Category.Length > 0 && (CategoryIsDefault(r) || r.Notes.Contains("category_from_name"))
+        // 0.61.0 (R22): "general trading" never replaces the specific category the name gave (ELECTRONIC -> Electronics)
+        bool generalOverName = r.Notes.Contains("category_from_name") && r.BusinessCategory.Length > 0
+                               && !System.Text.RegularExpressions.Regex.IsMatch(r.BusinessCategory, "(?i)trad")
+                               && System.Text.RegularExpressions.Regex.IsMatch(fin.Category, "(?i)general\\s+trading");
+        if (catCol > 0 && fin.Category.Length > 0 && !generalOverName && (CategoryIsDefault(r) || r.Notes.Contains("category_from_name"))
             && _categories.FirstOrDefault(c => string.Equals(c.Text.Trim(), fin.Category, StringComparison.OrdinalIgnoreCase)
                                               || c.Text.StartsWith(fin.Category.Split('|')[0].Trim() + " ", StringComparison.OrdinalIgnoreCase)) is { } cat)
         {
@@ -1513,7 +1521,13 @@ public sealed partial class MassInvoiceViewModel
             string? AccountKey(AnalysisItemViewModel i) => i.Result.AccountIds.FirstOrDefault();
 
             // a banking paragraph as the next free "Banking Details N" of a record (once per account)
-            int? AddAccount(string id, AnalysisItemViewModel i) => AddBank(id, i.Result.Bank, i.Result.AccountIds.ToList());
+            // 0.61.0 (B17): the paragraph and account Claude corrected from the document, when there is one
+            int? AddAccount(string id, AnalysisItemViewModel i)
+            {
+                var bank = i.ClaudeFinal?.Bank is { Length: > 0 } cb ? cb : i.Result.Bank;
+                var ids = AnalysisMatcher.AccountIdsIn(bank).ToList();
+                return AddBank(id, bank, ids.Count > 0 ? ids : i.Result.AccountIds.ToList());
+            }
 
             // a banking paragraph as the next free "Banking Details N" of a record (once per account)
             int? AddBank(string id, string bankText, List<string> accountIds)
