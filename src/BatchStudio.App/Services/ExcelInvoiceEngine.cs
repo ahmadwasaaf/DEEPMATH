@@ -315,11 +315,16 @@ public static class ExcelInvoiceEngine
     private static int ColumnNumber(string letters) =>
         letters.Trim().ToUpperInvariant().Aggregate(0, (n, ch) => n * 26 + (ch - 'A' + 1));
 
+    /// <summary>0.62.1 (P34): Settings › Invoice PDF (set at start and when changed).</summary>
+    public static double BankTop = 12, BankBottom = 14, BankPrintFactor = 1.22;
+
     /// <summary>BankFit.FitBankRow: the banking row grows with its text (merged cells measured with a text box).</summary>
     internal static void FitBankRow(dynamic ws, dynamic bankCell)
     {
         // 0.62.0 (B20): more room, and the printed (PDF) text is taller than on the screen (printer fonts, "fit to page")
-        const double top = 30, bottom = 34, safety = 12, minH = 48, maxH = 409.5, printFactor = 1.22;
+        // 0.62.1 (P34): the room and the print factor come from Settings (0.62.0's 30 / 34 left far too much room)
+        double top = BankTop, bottom = BankBottom, printFactor = BankPrintFactor;
+        const double safety = 4, minH = 48, maxH = 409.5;
         try
         {
             dynamic target = (bool)bankCell.MergeCells ? bankCell.MergeArea : bankCell.Cells[1, 1];

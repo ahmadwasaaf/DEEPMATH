@@ -51,6 +51,12 @@ public sealed class AppSettings
     public bool AutoSave { get; set; } = true;
     public int KeepBackups { get; set; } = 30;
 
+    /// <summary>0.62.1 (P34): the invoice's banking paragraph - room above and below it (points), and how much taller the
+    /// printed (PDF) text is than on the screen.</summary>
+    public double BankRowTop { get; set; } = 12;
+    public double BankRowBottom { get; set; } = 14;
+    public double BankRowPrintFactor { get; set; } = 1.22;
+
     public BackgroundSettings Background { get; set; } = new();
 
     /// <summary>Secure mode (the whole program locked): the password hash, empty until created in Settings.</summary>

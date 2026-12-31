@@ -535,6 +535,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _isLight;
     [ObservableProperty] private bool _autoSave;
     [ObservableProperty] private int _keepBackups;
+    // 0.62.1 (P34): the invoice's banking paragraph in the PDF
+    [ObservableProperty] private double _bankRowTop;
+    [ObservableProperty] private double _bankRowBottom;
+    [ObservableProperty] private double _bankRowPrintFactor;
 
     // ---------------------------------------------------------------- Home background (particle animation)
     public IReadOnlyList<string> BgStyles => BackgroundSettings.Styles.Select(s => Loc.T("Bg.Style." + s)).ToList();
@@ -696,6 +700,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         _isLight = main.Settings.Theme == AppTheme.Light;
         _autoSave = main.Settings.AutoSave;
         _keepBackups = main.Settings.KeepBackups;
+        _bankRowTop = main.Settings.BankRowTop;
+        _bankRowBottom = main.Settings.BankRowBottom;
+        _bankRowPrintFactor = main.Settings.BankRowPrintFactor;
         _googleClientId = GoogleAccount.Instance.ClientId;
         _googleClientSecret = GoogleAccount.Instance.ClientSecret;
     }
@@ -893,6 +900,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnAutoSaveChanged(bool value)
     {
         _main.Settings.AutoSave = value;
+        _main.SaveSettings();
+    }
+
+    partial void OnBankRowTopChanged(double value)
+    {
+        _main.Settings.BankRowTop = Services.ExcelInvoiceEngine.BankTop = Math.Clamp(value, 0, 100);
+        _main.SaveSettings();
+    }
+
+    partial void OnBankRowBottomChanged(double value)
+    {
+        _main.Settings.BankRowBottom = Services.ExcelInvoiceEngine.BankBottom = Math.Clamp(value, 0, 100);
+        _main.SaveSettings();
+    }
+
+    partial void OnBankRowPrintFactorChanged(double value)
+    {
+        _main.Settings.BankRowPrintFactor = Services.ExcelInvoiceEngine.BankPrintFactor = Math.Clamp(value, 0.8, 2.0);
         _main.SaveSettings();
     }
 

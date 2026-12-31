@@ -143,7 +143,10 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Settings = settings;
         Current = this;
-        ClaudeProgress.Settings = settings;                 // 0.56.0: the estimated Claude bar's usual times
+        ClaudeProgress.Settings = settings;
+        Services.ExcelInvoiceEngine.BankTop = settings.BankRowTop;               // 0.62.1 (P34)
+        Services.ExcelInvoiceEngine.BankBottom = settings.BankRowBottom;
+        Services.ExcelInvoiceEngine.BankPrintFactor = settings.BankRowPrintFactor;                 // 0.56.0: the estimated Claude bar's usual times
         ClaudeProgress.Save = SaveSettings;
         Settings.Background ??= new();
         Settings.ListWidths ??= [];

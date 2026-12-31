@@ -439,6 +439,26 @@
                 </StackPanel>
             </Border>
 
+            <!-- ========== Invoice PDF: banking paragraph (0.62.1, P34) ========== -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Set.BankRow}" Style="{StaticResource SectionTitle}" />
+                    <TextBlock Text="{DynamicResource Set.BankRowNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="{DynamicResource Set.BankRowTop}" VerticalAlignment="Center" Width="230" />
+                        <TextBox Text="{Binding BankRowTop, UpdateSourceTrigger=LostFocus}" Width="80" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="{DynamicResource Set.BankRowBottom}" VerticalAlignment="Center" Width="230" />
+                        <TextBox Text="{Binding BankRowBottom, UpdateSourceTrigger=LostFocus}" Width="80" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="{DynamicResource Set.BankRowFactor}" VerticalAlignment="Center" Width="230" />
+                        <TextBox Text="{Binding BankRowPrintFactor, UpdateSourceTrigger=LostFocus}" Width="80" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- ========== Entities ========== -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>

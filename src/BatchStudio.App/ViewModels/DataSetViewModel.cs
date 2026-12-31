@@ -30,12 +30,15 @@ public sealed partial class FieldEditViewModel : ObservableObject
             _optionsBuilt = true;
             var options = _options?.Invoke();
             if (options == null) return null;
-            var current = _row[_column] as string ?? "";
+            var current = Gone ? "" : _row[_column] as string ?? "";
             var list = options.Where(o => o.Length > 0).Distinct().ToList();
             if (current.Length > 0 && !list.Contains(current)) list.Insert(0, current);
             return _optionList = list;
         }
     }
+
+    /// <summary>0.62.1: the record of this field was deleted.</summary>
+    private bool Gone => _row.Row.RowState is System.Data.DataRowState.Deleted or System.Data.DataRowState.Detached;
 
     public bool IsChoice { get; }
     public bool IsText => !IsChoice;
@@ -56,9 +59,10 @@ public sealed partial class FieldEditViewModel : ObservableObject
 
     public string Value
     {
-        get => _row[_column] as string ?? "";
+        get => Gone ? "" : _row[_column] as string ?? "";
         set
         {
+            if (Gone) return;                      // 0.62.1: its record was deleted (a late write must not fail)
             // 0.58.0 (B11): Enter in a field writes "\r\n", an Excel cell keeps "\n" (Alt+Enter) - a blank line typed
             // with Enter then closed the program on Save; every value is kept with Excel's own line break
             value = (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
@@ -143,7 +147,7 @@ public sealed partial class DataSetViewModel : ObservableObject
     private void BuildTable(TableData data)
     {
         _loading = true;
-        var keepSel = SelectedRow?[ColName(0)] as string;
+        var keepSel = LiveSelected?[ColName(0)] as string;
         var dt = new DataTable(Session.Definition.Key);
         for (int i = 0; i < data.Headers.Count; i++)
             dt.Columns.Add(new DataColumn(ColName(i), typeof(string)) { Caption = data.Headers[i], DefaultValue = "" });
@@ -253,7 +257,12 @@ public sealed partial class DataSetViewModel : ObservableObject
     public int ItemCount(DataRow row) =>
         IsCategories && _itemCounts.TryGetValue((row[0] as string ?? "").Trim(), out var n) ? n : 0;
 
-    private string SelectedCategoryId => (SelectedRow?[ColName(0)] as string ?? "").Trim();
+    private string SelectedCategoryId => (LiveSelected?[ColName(0)] as string ?? "").Trim();
+
+    /// <summary>0.62.1: the selected row, or null once it is deleted (a deleted row's cells cannot be read: "Deleted row
+    /// information cannot be accessed through the row" stopped the save / reload after a supplier was deleted).</summary>
+    private DataRowView? LiveSelected =>
+        SelectedRow is { } s && s.Row.RowState is not (DataRowState.Deleted or DataRowState.Detached) ? s : null;
 
     /// <summary>The item list: the selected category (or Uncategorized), narrowed by the item search.</summary>
     private void FilterCategoryItems()
@@ -275,9 +284,9 @@ public sealed partial class DataSetViewModel : ObservableObject
             else if (SelectedCategoryId.Length > 0 && ItemSearch.Trim().Length == 0)
             {
                 parts.Add($"[{col}] = '{SelectedCategoryId.Replace("'", "''")}'");
-                CategoryTitle = SelectedRow?[ColName(1)] as string ?? SelectedCategoryId;
+                CategoryTitle = LiveSelected?[ColName(1)] as string ?? SelectedCategoryId;
             }
-            else CategoryTitle = ItemSearch.Trim().Length > 0 ? Loc.T("Cat.AllItems") : SelectedRow?[ColName(1)] as string ?? "";
+            else CategoryTitle = ItemSearch.Trim().Length > 0 ? Loc.T("Cat.AllItems") : LiveSelected?[ColName(1)] as string ?? "";
         }
         var q = ItemSearch.Trim();
         if (q.Length > 0)
@@ -469,7 +478,7 @@ public sealed partial class DataSetViewModel : ObservableObject
     }
 
     /// <summary>0.47.0: the Suppliers page: the selected supplier's record as a PDF (the icon beside "Details").</summary>
-    public bool CanExportSelectedRecord => IsSuppliersSheet && SelectedRow != null && (SelectedRow[ColName(0)] as string ?? "").Trim().Length > 0;
+    public bool CanExportSelectedRecord => IsSuppliersSheet && LiveSelected is { } sel && (sel[ColName(0)] as string ?? "").Trim().Length > 0;
 
     [RelayCommand]
     private async Task ExportSelectedRecordAsync()
@@ -489,7 +498,7 @@ public sealed partial class DataSetViewModel : ObservableObject
             FilterCategoryItems();
         }
         Fields.Clear();
-        if (value == null || Table == null) return;
+        if (value == null || Table == null || value.Row.RowState is DataRowState.Deleted or DataRowState.Detached) return;
         bool suppliers = Session.Definition.Key == "suppliers";
         var headers = Table.Columns.Cast<DataColumn>().Select(c => c.Caption).ToList();
         ThemeFieldViewModel? theme = null;
@@ -796,8 +805,8 @@ public sealed partial class DataSetViewModel : ObservableObject
     public bool CompactGrid => Session.Definition.Key is "suppliers" or "clients";
 
     // ---------------------------------------------------------------- full report of the selected company
-    private string? SelectedCompany => SelectedRow != null && Table != null && Table.Columns.Count > 1
-        ? (SelectedRow[ColName(1)] as string)?.Trim() : null;
+    private string? SelectedCompany => LiveSelected is { } sel && Table != null && Table.Columns.Count > 1
+        ? (sel[ColName(1)] as string)?.Trim() : null;
 
     private string PartyType => Session.Definition.Key == "clients" ? "CLIENTS" : "SUPPLIERS";
 
@@ -1126,8 +1135,8 @@ public sealed partial class DataSetViewModel : ObservableObject
     [RelayCommand]
     private void DeleteRow()
     {
-        if (SelectedRow == null) return;
-        var id = SelectedRow[ColName(0)] as string;
+        if (LiveSelected == null) { SelectedRow = null; return; }
+        var id = SelectedRow![ColName(0)] as string;
         if (!Dialogs.Confirm($"{Loc.T("Common.Delete")} {id}?")) return;
         SelectedRow.Delete();
         SelectedRow = null;

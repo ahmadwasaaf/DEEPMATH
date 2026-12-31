@@ -105,6 +105,11 @@
     <sys:String x:Key="Set.Sync">المزامنة</sys:String>
     <sys:String x:Key="Set.AutoSave">حفظ التغييرات في Excel تلقائيًا</sys:String>
     <sys:String x:Key="Set.Backups">عدد النسخ الاحتياطية لكل ملف</sys:String>
+    <sys:String x:Key="Set.BankRow">فاتورة PDF - فقرة البيانات البنكية</sys:String>
+    <sys:String x:Key="Set.BankRowNote">المسافة حوالين البيانات البنكية في PDF الفاتورة. بتتطبق من الفاتورة الجاية.</sys:String>
+    <sys:String x:Key="Set.BankRowTop">المسافة فوق (نقطة)</sys:String>
+    <sys:String x:Key="Set.BankRowBottom">المسافة تحت (نقطة)</sys:String>
+    <sys:String x:Key="Set.BankRowFactor">معامل ارتفاع الطباعة (1.22 = أطول 22%)</sys:String>
     <sys:String x:Key="Set.Entities">الكيانات</sys:String>
     <sys:String x:Key="Set.RemoveEntity">إزالة من القائمة</sys:String>
     <sys:String x:Key="Set.RemoveNote">إزالة الكيان تحذفه من القائمة فقط، ولا تلمس ملف الإكسيل.</sys:String>
