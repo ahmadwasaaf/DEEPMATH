@@ -696,6 +696,7 @@
     <sys:String x:Key="Analysis.NoteTwoSuppliers">أكتر من مورد عليه نفس الحساب / الاسم.</sys:String>
     <sys:String x:Key="Analysis.NoteAccountMisread">الرقم المقروء جزء من حساب محفوظ للمورد (نفس الـ SWIFT): غالبًا اتقرا غلط. هيتستخدم الحساب المحفوظ، راجعه مع المستند.</sys:String>
     <sys:String x:Key="Analysis.NoteSavedTypo">مورد معروف: الحساب ده بيفرق رقم واحد عن حساب محفوظ في نفس البنك - واحد منهم فيه غلطة. راجع المستند وأكّد مع المورد، ومفيش حاجة هتتغيّر لوحدها.</sys:String>
+    <sys:String x:Key="Analysis.NoteSavedTwin">مورد معروف: حساب المستند محفوظ، لكن فيه حساب محفوظ تاني لنفس المورد في نفس البنك بيفرق عنه رقم واحد - غالباً التاني ده فيه غلطة. راجعه على المستند وامسحه لو غلط.</sys:String>
     <sys:String x:Key="Analysis.Engine.account_near_saved">الحساب بيفرق رقم واحد عن حساب محفوظ للمورد (نفس البنك) - غلطة في واحد منهم</sys:String>
     <sys:String x:Key="Analysis.SavedTypoInForm">حساب المستند {0} بيفرق رقم واحد عن البيانات البنكية المحفوظة {1}. لو المستند صح: امسح البيانات البنكية {1} (أيقونة السلة) واعمل Save. لو عايز تحتفظ بالاتنين: Save بس. Cancel مش هيضيف حاجة. الحساب الجديد هو البيانات البنكية {2}.</sys:String>
     <sys:String x:Key="Analysis.NewAccountInForm">الحساب الجديد اللي في المستند اتضاف تحت كـ Banking Details {0} والاختيار عليه. راجعه مع المستند وبعدين Save (لو Cancel مش هيتضاف حاجة).</sys:String>

@@ -318,7 +318,8 @@ public static class ExcelInvoiceEngine
     /// <summary>BankFit.FitBankRow: the banking row grows with its text (merged cells measured with a text box).</summary>
     internal static void FitBankRow(dynamic ws, dynamic bankCell)
     {
-        const double top = 20, bottom = 24, safety = 10, minH = 48, maxH = 409.5;
+        // 0.62.0 (B20): more room, and the printed (PDF) text is taller than on the screen (printer fonts, "fit to page")
+        const double top = 30, bottom = 34, safety = 12, minH = 48, maxH = 409.5, printFactor = 1.22;
         try
         {
             dynamic target = (bool)bankCell.MergeCells ? bankCell.MergeArea : bankCell.Cells[1, 1];
@@ -342,14 +343,27 @@ public static class ExcelInvoiceEngine
                     f.Name = target.Cells[1, 1].Font.Name;
                     f.Size = fontSize;
                     f.Bold = target.Cells[1, 1].Font.Bold;
-                    double measured = Math.Max((double)probe.Height, text.Split('\n').Length * (fontSize * 1.45 + 3));
-                    desired = measured + top + bottom + safety;
+                    bool bold = false;
+                    try { object fb = target.Cells[1, 1].Font.Bold; bold = fb is bool bb && bb; } catch { }
+                    double measured = Math.Max((double)probe.Height, WrappedLines(text, (double)target.Width, fontSize, bold) * (fontSize * 1.55 + 3));
+                    desired = measured * printFactor + top + bottom + safety;
                 }
                 finally { try { probe.Delete(); } catch { } }
             }
             target.EntireRow.RowHeight = Math.Max(minH, Math.Min(maxH, desired));
+            // 0.62.0 (B20): the paragraph in the middle of its row (a justified / distributed alignment spreads the lines
+            // over the whole row, so the text would touch the lines above and below whatever the height)
+            target.VerticalAlignment = -4108;      // xlCenter
+            target.WrapText = true;
         }
         catch { /* cosmetic */ }
+    }
+
+    /// <summary>0.62.0 (B20): the printed lines of a text: each line, plus the lines a long one wraps into.</summary>
+    internal static int WrappedLines(string text, double widthPoints, double fontSize, bool bold)
+    {
+        double perLine = Math.Max(10, widthPoints / (fontSize * (bold ? 0.56 : 0.52)));
+        return text.Split('\n').Sum(l => Math.Max(1, (int)Math.Ceiling(l.Length / perLine)));
     }
 
     /// <summary>BankFit.FitAddressRow: the Company Address row grows with its text (at least 30 pt).</summary>

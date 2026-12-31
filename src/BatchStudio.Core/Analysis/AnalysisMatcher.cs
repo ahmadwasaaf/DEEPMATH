@@ -193,6 +193,8 @@ public sealed class AnalysisMatch
     public Party? Supplier { get; set; }
     /// <summary>Account of the supplier used for this invoice (Matched); null = the default account.</summary>
     public int? BankNumber { get; set; }
+    /// <summary>0.62.0 (B18): another saved account of the supplier one digit apart from <see cref="BankNumber"/>.</summary>
+    public int? TwinBank { get; set; }
     /// <summary>How the supplier was recognised: "account", "name", "similar".</summary>
     public string MatchedBy { get; set; } = "";
     /// <summary>Why a document needs attention / a remark (key of a program text).</summary>
@@ -275,6 +277,14 @@ public static partial class AnalysisMatcher
                 m.BankNumber = byAccount.First(k => k.Party == m.Supplier).Bank;
                 m.MatchedBy = "account";
                 m.Status = AnalysisStatus.Matched;
+                // 0.62.0 (B18): the account matched is one digit apart from another saved account of the supplier at the
+                // same bank - one of the two saved ones is most likely mistyped (SUZHOU JINSHI: ...2025000... / ...202500...)
+                if (SavedTwinOf(m.Supplier, m.BankNumber) is int twin)
+                {
+                    m.Note = "Analysis.NoteSavedTwin";
+                    m.TwinBank = twin;
+                    if (!r.Notes.Contains("saved_account_twin")) r.Notes.Add("saved_account_twin");
+                }
             }
             else if (accountParties.Count > 1)
             {
@@ -500,6 +510,24 @@ public static partial class AnalysisMatcher
         return null;
     }
 
+    /// <summary>0.62.0 (B18): another saved account of the supplier, at the same bank, one character away from the saved
+    /// account <paramref name="bank"/> (one digit missing, extra or different). Null otherwise.</summary>
+    public static int? SavedTwinOf(Party supplier, int? bank)
+    {
+        var mine = supplier.Banks.FirstOrDefault(b => b.Number == bank);
+        if (mine == null) return null;
+        var mySwift = SwiftIn(mine.Text);
+        var myIds = AccountIdsIn(mine.Text).Select(Clean).ToList();
+        foreach (var b in supplier.Banks.Where(b => b.Number != bank && b.Text.Trim().Length > 0))
+        {
+            var sw = SwiftIn(b.Text);
+            if (mySwift.Length > 0 && sw.Length > 0 && !SameSwift(mySwift, sw)) continue;
+            foreach (var k in AccountIdsIn(b.Text).Select(Clean))
+                if (myIds.Any(a => a != k && Math.Min(a.Length, k.Length) >= 8 && Levenshtein(a, k) == 1)) return b.Number;
+        }
+        return null;
+    }
+
     /// <summary>
     /// A saved account of the supplier (same SWIFT, or no SWIFT on either side) one character away from the account read:
     /// one digit missing, extra or different (NRA1562142010500008312 / NRA15652142010500008312). Null otherwise.
@@ -607,8 +635,9 @@ public static partial class AnalysisMatcher
     {
         if (a.Length == 0 || b.Length == 0) return 0;
         if (a == b) return 1;
-        var wa = a.Split(' ').ToHashSet();
-        var wb = b.Split(' ').ToHashSet();
+        // 0.62.0 (B19): a legal / trade word cut short by the form ("Habiba International Trading Limite") is that word
+        var wa = a.Split(' ').Select(Uncut).ToHashSet();
+        var wb = b.Split(' ').Select(Uncut).ToHashSet();
         // numbers in the names must agree: "SUPPLIER 001 TRADING" is not "SUPPLIER 002 TRADING"
         var na = wa.Where(w => w.Any(char.IsDigit)).ToHashSet();
         var nb = wb.Where(w => w.Any(char.IsDigit)).ToHashSet();
@@ -627,6 +656,10 @@ public static partial class AnalysisMatcher
         double sameCore = ka.SetEquals(kb) ? 0.97 : 0;
         return Math.Max(chars, Math.Max(sameCore, words * 0.95));
     }
+
+    private static string Uncut(string w) =>
+        w.Length >= 4 && !Generic.Contains(w) && Generic.FirstOrDefault(g => g.Length > w.Length && g.StartsWith(w, StringComparison.Ordinal)) is { } full
+            ? full : w;
 
     private static readonly HashSet<string> Generic = new(StringComparer.Ordinal)
     {

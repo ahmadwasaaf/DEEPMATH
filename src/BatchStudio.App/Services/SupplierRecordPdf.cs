@@ -52,6 +52,12 @@ public static class SupplierRecordPdf
     public static bool WarningLine(string text) => System.Text.RegularExpressions.Regex.IsMatch(text ?? "",
         @"(?i)^\s*(?:تنبيه|warning)\s*[:：]|dormant|خامل|غير مزاولة|شطب|مشطوب|ملغا|ملغي|مقفول|موقوف|منحلّ?ة|struck[\s-]*off|strike[\s-]*off|deregistered|revoked|dissolved|متأخر");
 
+    /// <summary>0.62.0 (P32): each phone number of an Arabic line wrapped in left-to-right marks (U+202A ... U+202C), so
+    /// its groups of digits are not reversed by the right-to-left line. The saved text is not changed.</summary>
+    public static string PhonesLeftToRight(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text ?? "", @"(?<![\w+\u202A])\+?\d[\d \-()]{5,}\d(?![\w\u202C])",
+            m => m.Value.Count(char.IsDigit) >= 7 ? "\u202A" + m.Value + "\u202C" : m.Value);
+
     /// <summary>0.61.0 (P31): a line saying its websites could not be opened / no longer work.</summary>
     public static bool DeadSiteLine(string text) => System.Text.RegularExpressions.Regex.IsMatch(text ?? "",
         @"(?i)تعذّ?ر\s+فتح|لا\s+يفتح|لا\s+تفتح|لا\s+يعمل|لم\s+يعد\s+يعمل|متوقف|(?:could|can)\s*not\s+(?:be\s+)?open|refused\s+the\s+connection|no\s+longer\s+(?:works|online)|\b404\b");
@@ -148,6 +154,7 @@ public static class SupplierRecordPdf
             ws.Columns["A"].ColumnWidth = 1.5;
             ws.Columns["B"].ColumnWidth = 100;
             int row = 1;
+            bool rtlBlock = false;                          // 0.62.0 (P33): the Activities written mostly in Arabic
 
             void Put(string text, double size, bool bold, int color, bool wrap = true, double? height = null)
             {
@@ -163,6 +170,14 @@ public static class SupplierRecordPdf
                     c.HorizontalAlignment = -4152;         // right
                     // 0.61.0 (P30): a font that has the Arabic letters, so Excel measures the row with the font it prints
                     // (the default font has none: Excel guessed the height with another and left an empty line)
+                    c.Font.Name = "Arial";
+                }
+                else if (rtlBlock)
+                {
+                    // 0.62.0 (P33): an English line of Arabic Activities is read left to right but stands on the right,
+                    // in the same font as the Arabic lines
+                    c.ReadingOrder = -5002;                // left to right
+                    c.HorizontalAlignment = -4152;         // right
                     c.Font.Name = "Arial";
                 }
                 else
@@ -189,12 +204,15 @@ public static class SupplierRecordPdf
             {
                 ws.Rows[row].RowHeight = 8;                     // space before the caption
                 row++;
+                rtlBlock = false;                               // a caption is never part of an Arabic block
                 captions.Add(row);
                 Put(s.Label, s.Highlight ? 10 : 9, true, brand, false, 15);   // 0.50.0: every caption in the theme colour
                 IReadOnlyList<string> lines = s.Lines.Count == 0 ? new[] { "-" } : s.Lines;
                 // 0.51.0: a long paragraph in rows of a sentence or two, so a page can break inside it
                 if (s.Swatch == null) lines = lines.SelectMany(l => Chunks(l, 450)).ToList();   // 0.60.0 (P28): whole sentences, never cut at a comma
                 bool inWarnings = false;                       // 0.59.0: inside the "■ تنبيهات" section
+                rtlBlock = s.Swatch == null && s.Label.Contains("Activit", StringComparison.OrdinalIgnoreCase)
+                           && lines.Count(IsArabic) * 2 > lines.Count(x => x.Any(char.IsLetter));
                 bool firstHeading = true;
                 foreach (var l in lines)
                 {
@@ -233,6 +251,8 @@ public static class SupplierRecordPdf
                         // 0.61.0 (P31): a site Claude says could not be opened stays plain text (not a link that fails)
                         bool deadSites = acts && DeadSiteLine(text);
                         if (acts && !deadSites) text = WithScheme(text);
+                        // 0.62.0 (P32): a phone number in an Arabic line keeps its order (+86 20 81179795, not 81179795 20 86+)
+                        if (acts && IsArabic(text)) text = PhonesLeftToRight(text);
                         // 0.58.0 (R18b): a dormant / closed registration status in red, bold - the supplier sees it
                         bool warn = s.Label.Contains("Registration Status", StringComparison.OrdinalIgnoreCase)
                                     && BatchStudio.Core.Analysis.RegistrationStatus.IsWarning(text);

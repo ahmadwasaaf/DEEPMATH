@@ -333,4 +333,16 @@ public class ClaudeReviewTests
         Assert.Equal("■ نبذة عامة | Overview\nنص.\n■ تنبيهات | Warnings\nتنبيه أول.\nتنبيه ثان.\nBank info: X",
             ActivitySections.AddWarning(a, "تنبيه ثان."));
     }
+
+    [Fact]
+    public void A_name_cut_short_by_the_form_is_the_same_supplier()
+    {
+        // 0.62.0 (B19): "... Trading Limite" (the form's field was too short) is "... TRADING LIMITED"
+        double same = AnalysisMatcher.Similarity(AnalysisMatcher.NormalizeName("Demoba International Trading Limite"),
+                                                 AnalysisMatcher.NormalizeName("DEMOBA INTERNATIONAL TRADING LIMITED"));
+        Assert.True(same >= AnalysisMatcher.SameNameScore, same.ToString());
+        double other = AnalysisMatcher.Similarity(AnalysisMatcher.NormalizeName("Lunaro International Trading Limite"),
+                                                  AnalysisMatcher.NormalizeName("DEMOBA INTERNATIONAL TRADING LIMITED"));
+        Assert.True(other < AnalysisMatcher.SameNameScore, other.ToString());
+    }
 }

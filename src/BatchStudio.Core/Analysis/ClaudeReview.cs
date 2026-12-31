@@ -175,12 +175,17 @@ public static class ClaudeReview
                              ■ المعايير والشهادات المعلنة | Standards & Certifications   (standards, certifications and inspection bodies, on one line)
                              ■ أسواق التصدير | Export Markets   (export markets and trade records)
                              ■ العناوين | Addresses   (registered and operating addresses, each with its kind)
-                             ■ التواصل | Contact   (website · e-mail · phone · contact persons, " · "-separated)
+                             ■ التواصل | Contact   (one line in ENGLISH: "Tel: … · Fax: … · E-mail: … · Website: …",
+                                                      then any note on it in Arabic on its own line)
                              ■ تنبيهات | Warnings   (only warnings: dormant, strike-off notice, deregistered, overdue
                                                       filings, a document address that differs from the registry ...)
                            NOT warnings (never in ■ تنبيهات on their own): a company registered outside mainland China
                            with an account at a mainland bank (NRA / OSA / FTN accounts are made for that); a bank whose
                            head-office address or head-office SWIFT is given for a branch (Chinese banks do this).
+                           Never write the document being reviewed (this invoice: its amount, date, route, goods) as a
+                           fact about the company - not as a shipment, not as an export market: it is our own deal.
+                           A date is written with what it is ("آخر إقرار سنوي مقدَّم في ..." / "الإقرار السنوي القادم
+                           مستحق في ...") - never a date later than the update date of its own source as a past event.
                            Short lines, nothing lost, no sources section (sources go in "url" / "note"). Only facts you
                            found (a saved supplier: the consolidated text of 8a). When no activity is found, write the
                            registry facts and say its products are not known. Contact details and any other extra fact
@@ -188,6 +193,8 @@ public static class ClaudeReview
            - status      : its registration status as the registry (or a directory) gives it: active, or the word it
                            uses when it is not (deregistered, revoked, cancelled, dissolved, lapsed, struck off), with
                            the source; when sources disagree, give the one that is not active and say the other in "note".
+                           A directory that lists it as "Live" / 存续 / 在业 (and nothing says otherwise) gives "active" -
+                           not "unknown".
                            A registry that files it as DORMANT (UK SIC 99999, "dormant company accounts") gives "dormant",
                            even while it is active. Any strike-off notice (even one discontinued later) goes in "note"
                            with its date, as "strike-off notice YYYY-MM-DD".
